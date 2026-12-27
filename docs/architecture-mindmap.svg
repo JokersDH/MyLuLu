@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="2940" height="2130" viewBox="0 0 2940 2130" xml:lang="zh-CN" role="img" aria-labelledby="title desc">
 <title id="title">MyLuLu 个人飞书助手架构思维导图</title>
-<desc id="desc">设计提案。以 MyLuLu 为中心，左侧为飞书私聊、对话处理和 DSH 调用，右侧为会话文件、交付验收和试用反馈。各分支列出设计、实现和验收目标。</desc>
+<desc id="desc">架构概览。以 MyLuLu 为中心，左侧为飞书私聊、对话处理和 DSH 调用，右侧为会话文件、交付验收和试用反馈。各分支列出设计、实现和验收目标，实际进度以交接记录为准。</desc>
 <style>
 text{font-family:"PingFang SC","Microsoft YaHei","Noto Sans CJK SC",sans-serif;fill:#162f40}
 .body{font-size:18px}.note{font-size:17px;fill:#466071}
@@ -11,7 +11,7 @@ text{font-family:"PingFang SC","Microsoft YaHei","Noto Sans CJK SC",sans-serif;f
 </style>
 <rect width="2940" height="2130" fill="#fcfdfd"/>
 <text x="52" y="77" class="" text-anchor="start" font-size="42" font-weight="650">MyLuLu   /   个人飞书助手架构</text>
-<text x="2888" y="52" class="head" text-anchor="end" >设计提案   ·   尚未实现</text>
+<text x="2888" y="52" class="head" text-anchor="end" >架构概览   ·   进度见交接记录</text>
 <text x="2888" y="85" class="note" text-anchor="end" >由中心向两侧阅读     /     节点标注任务编号、设计、实现与验收目标</text>
 <path d="M52 115h2836" stroke="#a9bfca"/>
 <g color="#066b75" id="branch-1">

@@ -1,0 +1,14 @@
+node_modules/
+dist/
+coverage/
+*.log
+.DS_Store
+.env
+.env.*
+!.env.example
+.credentials.yaml
+.credentials.yml
+credentials.json
+*.pem
+*.key
+.mylulu/

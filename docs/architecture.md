@@ -1,6 +1,6 @@
 # MyLuLu 架构 · 单人飞书 MVP
 
-[实施计划](implementation-plan.md)定义任务和验收顺序。[思维导图](architecture-mindmap.svg)展示各模块如何配合。此处接口用于交接，代码尚未实现。
+[实施计划](implementation-plan.md)定义任务和验收顺序。[思维导图](architecture-mindmap.svg)展示各模块如何配合。此处接口用于交接；当前实现和验收状态以[交接记录](handoff.md)为准。
 
 ## 一条消息的路径
 
