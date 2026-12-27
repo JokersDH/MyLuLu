@@ -1,0 +1,455 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="2940" height="2130" viewBox="0 0 2940 2130" xml:lang="zh-CN" role="img" aria-labelledby="title desc">
+<title id="title">MyLuLu 个人飞书助手架构思维导图</title>
+<desc id="desc">设计提案。以 MyLuLu 为中心，左侧为飞书私聊、对话处理和 DSH 调用，右侧为会话文件、交付验收和试用反馈。各分支列出设计、实现和验收目标。</desc>
+<style>
+text{font-family:"PingFang SC","Microsoft YaHei","Noto Sans CJK SC",sans-serif;fill:#162f40}
+.body{font-size:18px}.note{font-size:17px;fill:#466071}
+.label{font-size:17px;font-weight:600;fill:currentColor}
+.head{font-size:23px;font-weight:600}.sub{font-size:20px;fill:currentColor}
+.module{font-size:28px;font-weight:600;fill:currentColor}
+.code{font-family:ui-monospace,Menlo,monospace;font-size:16px;fill:#385668}
+</style>
+<rect width="2940" height="2130" fill="#fcfdfd"/>
+<text x="52" y="77" class="" text-anchor="start" font-size="42" font-weight="650">MyLuLu   /   个人飞书助手架构</text>
+<text x="2888" y="52" class="head" text-anchor="end" >设计提案   ·   尚未实现</text>
+<text x="2888" y="85" class="note" text-anchor="end" >由中心向两侧阅读     /     节点标注任务编号、设计、实现与验收目标</text>
+<path d="M52 115h2836" stroke="#a9bfca"/>
+<g color="#066b75" id="branch-1">
+<path d="M1470 1054 C1368 1054 1410 438 1364 438" fill="none" stroke="currentColor" stroke-width="4"/>
+<path d="M1112 438 C1078 438 1096 206 1060 206" stroke="currentColor" stroke-width="2" fill="none"/>
+<circle cx="1060" cy="206" r="4" fill="currentColor"/>
+<path d="M1112 438 C1078 438 1096 322 1060 322" stroke="currentColor" stroke-width="2" fill="none"/>
+<circle cx="1060" cy="322" r="4" fill="currentColor"/>
+<path d="M1112 438 C1078 438 1096 438 1060 438" stroke="currentColor" stroke-width="2" fill="none"/>
+<circle cx="1060" cy="438" r="4" fill="currentColor"/>
+<path d="M1112 438 C1078 438 1096 554 1060 554" stroke="currentColor" stroke-width="2" fill="none"/>
+<circle cx="1060" cy="554" r="4" fill="currentColor"/>
+<path d="M1112 438 C1078 438 1096 670 1060 670" stroke="currentColor" stroke-width="2" fill="none"/>
+<circle cx="1060" cy="670" r="4" fill="currentColor"/>
+<rect x="1112" y="359" width="252" height="158" rx="8" fill="currentColor" fill-opacity=".065" stroke="currentColor" stroke-width="1.6"/>
+<text x="1238" y="402" class="module" text-anchor="middle" >飞书私聊</text>
+<text x="1238" y="435" class="code" text-anchor="middle" >Feishu SDK</text>
+<text x="1238" y="471" class="sub" text-anchor="middle" >长连接收发文本</text>
+<text x="1238" y="497" class="note" text-anchor="middle" style="font-size:15px">src/channels/feishu.ts</text>
+<g id="topic-1-1">
+<text x="52" y="185" class="label" text-anchor="start" >F1</text>
+<text x="103" y="185" class="head" text-anchor="start" >工程配置</text>
+<text x="264" y="185" class="sub" text-anchor="start" >Node.js 与 TypeScript</text>
+<text x="52" y="217" class="label" text-anchor="start" >实现</text>
+<text x="103" y="217" class="body" text-anchor="start" >锁定 SDK 版本，读取 FEISHU_APP_ID 和 FEISHU_APP_SECRET。</text>
+<text x="52" y="246" class="label" text-anchor="start" >验收</text>
+<text x="103" y="246" class="note" text-anchor="start" >缺凭证只打印变量名，离线测试无需任何密钥。</text>
+<path d="M52 266h978" stroke="#d4dfe3"/>
+</g>
+<g id="topic-1-2">
+<text x="52" y="301" class="label" text-anchor="start" >F2</text>
+<text x="103" y="301" class="head" text-anchor="start" >事件订阅</text>
+<text x="264" y="301" class="sub" text-anchor="start" >WebSocket 长连接</text>
+<text x="52" y="333" class="label" text-anchor="start" >实现</text>
+<text x="103" y="333" class="body" text-anchor="start" >用官方 SDK 的 WSClient 接收 im.message.receive_v1，重连交给 SDK。</text>
+<text x="52" y="362" class="label" text-anchor="start" >验收</text>
+<text x="103" y="362" class="note" text-anchor="start" >客户端能够上线，重启后继续接收事件。</text>
+<path d="M52 382h978" stroke="#d4dfe3"/>
+</g>
+<g id="topic-1-3">
+<text x="52" y="417" class="label" text-anchor="start" >F2</text>
+<text x="103" y="417" class="head" text-anchor="start" >消息解析</text>
+<text x="264" y="417" class="sub" text-anchor="start" >统一输入</text>
+<text x="52" y="449" class="label" text-anchor="start" >实现</text>
+<text x="103" y="449" class="body" text-anchor="start" >读取 chat_id、message_id 和 content.text，仅处理用户发来的私聊文字。</text>
+<text x="52" y="478" class="label" text-anchor="start" >验收</text>
+<text x="103" y="478" class="note" text-anchor="start" >忽略机器人、群聊、空消息和非文本内容。</text>
+<path d="M52 498h978" stroke="#d4dfe3"/>
+</g>
+<g id="topic-1-4">
+<text x="52" y="533" class="label" text-anchor="start" >F3</text>
+<text x="103" y="533" class="head" text-anchor="start" >去重投递</text>
+<text x="264" y="533" class="sub" text-anchor="start" >近期 ID 集合</text>
+<text x="52" y="565" class="label" text-anchor="start" >实现</text>
+<text x="103" y="565" class="body" text-anchor="start" >安排异步处理前登记 message_id，发送时检查 SDK 业务码。</text>
+<text x="52" y="594" class="label" text-anchor="start" >验收</text>
+<text x="103" y="594" class="note" text-anchor="start" >同一 ID 只处理一次，不同 ID 的相同正文都能收到回复。</text>
+<path d="M52 614h978" stroke="#d4dfe3"/>
+</g>
+<g id="topic-1-5">
+<text x="52" y="649" class="label" text-anchor="start" >F4</text>
+<text x="103" y="649" class="head" text-anchor="start" >真实私聊</text>
+<text x="264" y="649" class="sub" text-anchor="start" >应用仅本人可用</text>
+<text x="1024" y="649" class="head" text-anchor="end" style="fill:#a43e10;font-size:18px">◇  待验证</text>
+<text x="52" y="681" class="label" text-anchor="start" >实现</text>
+<text x="103" y="681" class="body" text-anchor="start" >启用机器人，开通单聊收发权限，连接后保存长连接订阅并发布。</text>
+<text x="52" y="710" class="label" text-anchor="start" >验收</text>
+<text x="103" y="710" class="note" text-anchor="start" >手机发送两条文字，每条各收到一次固定回复。</text>
+</g>
+</g>
+<g color="#265ea8" id="branch-2">
+<path d="M1470 1054 C1368 1054 1410 1054 1364 1054" fill="none" stroke="currentColor" stroke-width="4"/>
+<path d="M1112 1054 C1078 1054 1096 822 1060 822" stroke="currentColor" stroke-width="2" fill="none"/>
+<circle cx="1060" cy="822" r="4" fill="currentColor"/>
+<path d="M1112 1054 C1078 1054 1096 938 1060 938" stroke="currentColor" stroke-width="2" fill="none"/>
+<circle cx="1060" cy="938" r="4" fill="currentColor"/>
+<path d="M1112 1054 C1078 1054 1096 1054 1060 1054" stroke="currentColor" stroke-width="2" fill="none"/>
+<circle cx="1060" cy="1054" r="4" fill="currentColor"/>
+<path d="M1112 1054 C1078 1054 1096 1170 1060 1170" stroke="currentColor" stroke-width="2" fill="none"/>
+<circle cx="1060" cy="1170" r="4" fill="currentColor"/>
+<path d="M1112 1054 C1078 1054 1096 1286 1060 1286" stroke="currentColor" stroke-width="2" fill="none"/>
+<circle cx="1060" cy="1286" r="4" fill="currentColor"/>
+<rect x="1112" y="975" width="252" height="158" rx="8" fill="currentColor" fill-opacity=".065" stroke="currentColor" stroke-width="1.6"/>
+<text x="1238" y="1018" class="module" text-anchor="middle" >对话处理</text>
+<text x="1238" y="1051" class="code" text-anchor="middle" >Bot runtime</text>
+<text x="1238" y="1087" class="sub" text-anchor="middle" >每个聊天按顺序执行</text>
+<text x="1238" y="1113" class="note" text-anchor="middle" style="font-size:15px">src/runtime/bot.ts</text>
+<g id="topic-2-1">
+<text x="52" y="801" class="label" text-anchor="start" >F3</text>
+<text x="103" y="801" class="head" text-anchor="start" >固定回复</text>
+<text x="264" y="801" class="sub" text-anchor="start" >独立回声模式</text>
+<text x="52" y="833" class="label" text-anchor="start" >实现</text>
+<text x="103" y="833" class="body" text-anchor="start" >运行 npm run start:echo，收到文字就向原聊天发送固定回复。</text>
+<text x="52" y="862" class="label" text-anchor="start" >验收</text>
+<text x="103" y="862" class="note" text-anchor="start" >未配置 DSH 和模型凭证时同样可以使用。</text>
+<path d="M52 882h978" stroke="#d4dfe3"/>
+</g>
+<g id="topic-2-2">
+<text x="52" y="917" class="label" text-anchor="start" >M1</text>
+<text x="103" y="917" class="head" text-anchor="start" >正式入口</text>
+<text x="264" y="917" class="sub" text-anchor="start" >按模式组装</text>
+<text x="52" y="949" class="label" text-anchor="start" >实现</text>
+<text x="103" y="949" class="body" text-anchor="start" >npm start 使用真实 DSH，每次只启动一个飞书监听进程。</text>
+<text x="52" y="978" class="label" text-anchor="start" >验收</text>
+<text x="103" y="978" class="note" text-anchor="start" >模型配置出错时明确提示，避免悄悄切回固定回复。</text>
+<path d="M52 998h978" stroke="#d4dfe3"/>
+</g>
+<g id="topic-2-3">
+<text x="52" y="1033" class="label" text-anchor="start" >M1</text>
+<text x="103" y="1033" class="head" text-anchor="start" >连续提问</text>
+<text x="264" y="1033" class="sub" text-anchor="start" >按聊天串行</text>
+<text x="52" y="1065" class="label" text-anchor="start" >实现</text>
+<text x="103" y="1065" class="body" text-anchor="start" >使用简单的 Promise 队列，前一轮保存会话后再开始下一轮。</text>
+<text x="52" y="1094" class="label" text-anchor="start" >验收</text>
+<text x="103" y="1094" class="note" text-anchor="start" >连发两条消息，第二条能接上第一条，失败后队列也能继续。</text>
+<path d="M52 1114h978" stroke="#d4dfe3"/>
+</g>
+<g id="topic-2-4">
+<text x="52" y="1149" class="label" text-anchor="start" >M1</text>
+<text x="103" y="1149" class="head" text-anchor="start" >切换话题</text>
+<text x="264" y="1149" class="sub" text-anchor="start" >整条指令匹配</text>
+<text x="52" y="1181" class="label" text-anchor="start" >实现</text>
+<text x="103" y="1181" class="body" text-anchor="start" >收到 /new 后按顺序清除当前映射，回复已开启新对话。</text>
+<text x="52" y="1210" class="label" text-anchor="start" >验收</text>
+<text x="103" y="1210" class="note" text-anchor="start" >指令不调用模型，下一条不再携带旧会话 ID。</text>
+<path d="M52 1230h978" stroke="#d4dfe3"/>
+</g>
+<g id="topic-2-5">
+<text x="52" y="1265" class="label" text-anchor="start" >M1</text>
+<text x="103" y="1265" class="head" text-anchor="start" >故障提示</text>
+<text x="264" y="1265" class="sub" text-anchor="start" >分开处理生成与发送</text>
+<text x="52" y="1297" class="label" text-anchor="start" >实现</text>
+<text x="103" y="1297" class="body" text-anchor="start" >生成失败提示重试，明确失效时提示 /new，投递失败只记录发送错误。</text>
+<text x="52" y="1326" class="label" text-anchor="start" >验收</text>
+<text x="103" y="1326" class="note" text-anchor="start" >回复不泄露内部日志，发送失败不会触发第二次推理。</text>
+</g>
+</g>
+<g color="#694baa" id="branch-3">
+<path d="M1470 1054 C1368 1054 1410 1670 1364 1670" fill="none" stroke="currentColor" stroke-width="4"/>
+<path d="M1112 1670 C1078 1670 1096 1438 1060 1438" stroke="currentColor" stroke-width="2" fill="none"/>
+<circle cx="1060" cy="1438" r="4" fill="currentColor"/>
+<path d="M1112 1670 C1078 1670 1096 1554 1060 1554" stroke="currentColor" stroke-width="2" fill="none"/>
+<circle cx="1060" cy="1554" r="4" fill="currentColor"/>
+<path d="M1112 1670 C1078 1670 1096 1670 1060 1670" stroke="currentColor" stroke-width="2" fill="none"/>
+<circle cx="1060" cy="1670" r="4" fill="currentColor"/>
+<path d="M1112 1670 C1078 1670 1096 1786 1060 1786" stroke="currentColor" stroke-width="2" fill="none"/>
+<circle cx="1060" cy="1786" r="4" fill="currentColor"/>
+<path d="M1112 1670 C1078 1670 1096 1902 1060 1902" stroke="currentColor" stroke-width="2" fill="none"/>
+<circle cx="1060" cy="1902" r="4" fill="currentColor"/>
+<rect x="1112" y="1591" width="252" height="158" rx="8" fill="currentColor" fill-opacity=".065" stroke="currentColor" stroke-width="1.6"/>
+<text x="1238" y="1634" class="module" text-anchor="middle" >DSH 调用</text>
+<text x="1238" y="1667" class="code" text-anchor="middle" >ask(text, sessionId)</text>
+<text x="1238" y="1703" class="sub" text-anchor="middle" >逐轮启动本机进程</text>
+<text x="1238" y="1729" class="note" text-anchor="middle" style="font-size:15px">src/agents/dsh/index.ts</text>
+<g id="topic-3-1">
+<text x="52" y="1417" class="label" text-anchor="start" >D1</text>
+<text x="103" y="1417" class="head" text-anchor="start" >独立配置</text>
+<text x="264" y="1417" class="sub" text-anchor="start" >专用 Profile</text>
+<text x="52" y="1449" class="label" text-anchor="start" >实现</text>
+<text x="103" y="1449" class="body" text-anchor="start" >在 ~/.dsh/mylulu-bot 下使用 mylulu-bot，工作目录为 ~/.mylulu。</text>
+<text x="52" y="1478" class="label" text-anchor="start" >验收</text>
+<text x="103" y="1478" class="note" text-anchor="start" >现有 desktop、acp、headless 保持原状。</text>
+<path d="M52 1498h978" stroke="#d4dfe3"/>
+</g>
+<g id="topic-3-2">
+<text x="52" y="1533" class="label" text-anchor="start" >D1</text>
+<text x="103" y="1533" class="head" text-anchor="start" >模型连通</text>
+<text x="264" y="1533" class="sub" text-anchor="start" >选择服务商和模型</text>
+<text x="1024" y="1533" class="head" text-anchor="end" style="fill:#a43e10;font-size:18px">◇  待验证</text>
+<text x="52" y="1565" class="label" text-anchor="start" >实现</text>
+<text x="103" y="1565" class="body" text-anchor="start" >从环境或宿主凭证库取模型密钥，先提问“只回复 LULU_OK”。</text>
+<text x="52" y="1594" class="label" text-anchor="start" >验收</text>
+<text x="103" y="1594" class="note" text-anchor="start" >拿到 session 和 final，再用同一会话完成临时代号问答。</text>
+<path d="M52 1614h978" stroke="#d4dfe3"/>
+</g>
+<g id="topic-3-3">
+<text x="52" y="1649" class="label" text-anchor="start" >D2</text>
+<text x="103" y="1649" class="head" text-anchor="start" >命令调用</text>
+<text x="264" y="1649" class="sub" text-anchor="start" >参数数组</text>
+<text x="52" y="1681" class="label" text-anchor="start" >实现</text>
+<text x="103" y="1681" class="body" text-anchor="start" >用 spawn 调用 dsh --profile mylulu-bot --json，按照本机协议传入提问。</text>
+<text x="52" y="1710" class="label" text-anchor="start" >验收</text>
+<text x="103" y="1710" class="note" text-anchor="start" >中文、引号、换行可原样输入，不拼接 shell。</text>
+<path d="M52 1730h978" stroke="#d4dfe3"/>
+</g>
+<g id="topic-3-4">
+<text x="52" y="1765" class="label" text-anchor="start" >D2</text>
+<text x="103" y="1765" class="head" text-anchor="start" >事件解析</text>
+<text x="264" y="1765" class="sub" text-anchor="start" >按实际协议缓冲输出</text>
+<text x="52" y="1797" class="label" text-anchor="start" >实现</text>
+<text x="103" y="1797" class="body" text-anchor="start" >区分 stdout 事件和 stderr 诊断，提取会话 ID 和最终文字。</text>
+<text x="52" y="1826" class="label" text-anchor="start" >验收</text>
+<text x="103" y="1826" class="note" text-anchor="start" >覆盖分段、合并事件及末尾无换行，缺 final 进入失败分支。</text>
+<path d="M52 1846h978" stroke="#d4dfe3"/>
+</g>
+<g id="topic-3-5">
+<text x="52" y="1881" class="label" text-anchor="start" >D2</text>
+<text x="103" y="1881" class="head" text-anchor="start" >超时退出</text>
+<text x="264" y="1881" class="sub" text-anchor="start" >单轮回收</text>
+<text x="52" y="1913" class="label" text-anchor="start" >实现</text>
+<text x="103" y="1913" class="body" text-anchor="start" >处理超时、错误事件和异常退出，清理当轮子进程。</text>
+<text x="52" y="1942" class="label" text-anchor="start" >验收</text>
+<text x="103" y="1942" class="note" text-anchor="start" >模拟超时后，下一次提问仍能获得回答。</text>
+</g>
+</g>
+<g color="#22724d" id="branch-4">
+<path d="M1470 1054 C1572 1054 1530 438 1576 438" fill="none" stroke="currentColor" stroke-width="4"/>
+<path d="M1828 438 C1862 438 1844 206 1880 206" stroke="currentColor" stroke-width="2" fill="none"/>
+<circle cx="1880" cy="206" r="4" fill="currentColor"/>
+<path d="M1828 438 C1862 438 1844 322 1880 322" stroke="currentColor" stroke-width="2" fill="none"/>
+<circle cx="1880" cy="322" r="4" fill="currentColor"/>
+<path d="M1828 438 C1862 438 1844 438 1880 438" stroke="currentColor" stroke-width="2" fill="none"/>
+<circle cx="1880" cy="438" r="4" fill="currentColor"/>
+<path d="M1828 438 C1862 438 1844 554 1880 554" stroke="currentColor" stroke-width="2" fill="none"/>
+<circle cx="1880" cy="554" r="4" fill="currentColor"/>
+<path d="M1828 438 C1862 438 1844 670 1880 670" stroke="currentColor" stroke-width="2" fill="none"/>
+<circle cx="1880" cy="670" r="4" fill="currentColor"/>
+<rect x="1576" y="359" width="252" height="158" rx="8" fill="currentColor" fill-opacity=".065" stroke="currentColor" stroke-width="1.6"/>
+<text x="1702" y="402" class="module" text-anchor="middle" >会话文件</text>
+<text x="1702" y="435" class="code" text-anchor="middle" >sessions.json</text>
+<text x="1702" y="471" class="sub" text-anchor="middle" >本地 JSON 映射</text>
+<text x="1702" y="497" class="note" text-anchor="middle" style="font-size:15px">src/runtime/session.ts</text>
+<g id="topic-4-1">
+<text x="1902" y="185" class="label" text-anchor="start" >S1</text>
+<text x="1953" y="185" class="head" text-anchor="start" >首次启动</text>
+<text x="2114" y="185" class="sub" text-anchor="start" >按需创建</text>
+<text x="1902" y="217" class="label" text-anchor="start" >实现</text>
+<text x="1953" y="217" class="body" text-anchor="start" >首次读取 ~/.mylulu/sessions.json 时，缺失文件视为空映射。</text>
+<text x="1902" y="246" class="label" text-anchor="start" >验收</text>
+<text x="1953" y="246" class="note" text-anchor="start" >新的 Bot Home 可以直接开始第一轮对话。</text>
+<path d="M1902 266h978" stroke="#d4dfe3"/>
+</g>
+<g id="topic-4-2">
+<text x="1902" y="301" class="label" text-anchor="start" >S1</text>
+<text x="1953" y="301" class="head" text-anchor="start" >会话索引</text>
+<text x="2114" y="301" class="sub" text-anchor="start" >按聊天查找</text>
+<text x="1902" y="333" class="label" text-anchor="start" >实现</text>
+<text x="1953" y="333" class="body" text-anchor="start" >只保存 chatId 对应的 sessionId，聊天上下文交给专用 DSH 管理。</text>
+<text x="1902" y="362" class="label" text-anchor="start" >验收</text>
+<text x="1953" y="362" class="note" text-anchor="start" >两个测试聊天可独立续聊，映射不含消息正文。</text>
+<path d="M1902 382h978" stroke="#d4dfe3"/>
+</g>
+<g id="topic-4-3">
+<text x="1902" y="417" class="label" text-anchor="start" >S1</text>
+<text x="1953" y="417" class="head" text-anchor="start" >写入与恢复</text>
+<text x="2114" y="417" class="sub" text-anchor="start" >临时文件替换</text>
+<text x="1902" y="449" class="label" text-anchor="start" >实现</text>
+<text x="1953" y="449" class="body" text-anchor="start" >写入排队执行，在同目录替换文件，原文件损坏时留存并提示。</text>
+<text x="1902" y="478" class="label" text-anchor="start" >验收</text>
+<text x="1953" y="478" class="note" text-anchor="start" >重新加载映射不丢失，损坏文件不会被静默清空。</text>
+<path d="M1902 498h978" stroke="#d4dfe3"/>
+</g>
+<g id="topic-4-4">
+<text x="1902" y="533" class="label" text-anchor="start" >M1</text>
+<text x="1953" y="533" class="head" text-anchor="start" >持续对话</text>
+<text x="2114" y="533" class="sub" text-anchor="start" >读取与更新</text>
+<text x="1902" y="565" class="label" text-anchor="start" >实现</text>
+<text x="1953" y="565" class="body" text-anchor="start" >每轮读取映射，有 ID 则传 --session-id，成功后先保存再回复。</text>
+<text x="1902" y="594" class="label" text-anchor="start" >验收</text>
+<text x="1953" y="594" class="note" text-anchor="start" >调用失败保留旧映射，重启后可继续上一次成功对话。</text>
+<path d="M1902 614h978" stroke="#d4dfe3"/>
+</g>
+<g id="topic-4-5">
+<text x="1902" y="649" class="label" text-anchor="start" >S1</text>
+<text x="1953" y="649" class="head" text-anchor="start" >清除映射</text>
+<text x="2114" y="649" class="sub" text-anchor="start" >只影响当前聊天</text>
+<text x="1902" y="681" class="label" text-anchor="start" >实现</text>
+<text x="1953" y="681" class="body" text-anchor="start" >提供 clear(chatId)，不删除 DSH 历史目录。</text>
+<text x="1902" y="710" class="label" text-anchor="start" >验收</text>
+<text x="1953" y="710" class="note" text-anchor="start" >清除后重新加载，其他聊天的映射保持原样。</text>
+</g>
+</g>
+<g color="#ac4e17" id="branch-5">
+<path d="M1470 1054 C1572 1054 1530 1054 1576 1054" fill="none" stroke="currentColor" stroke-width="4"/>
+<path d="M1828 1054 C1862 1054 1844 822 1880 822" stroke="currentColor" stroke-width="2" fill="none"/>
+<circle cx="1880" cy="822" r="4" fill="currentColor"/>
+<path d="M1828 1054 C1862 1054 1844 938 1880 938" stroke="currentColor" stroke-width="2" fill="none"/>
+<circle cx="1880" cy="938" r="4" fill="currentColor"/>
+<path d="M1828 1054 C1862 1054 1844 1054 1880 1054" stroke="currentColor" stroke-width="2" fill="none"/>
+<circle cx="1880" cy="1054" r="4" fill="currentColor"/>
+<path d="M1828 1054 C1862 1054 1844 1170 1880 1170" stroke="currentColor" stroke-width="2" fill="none"/>
+<circle cx="1880" cy="1170" r="4" fill="currentColor"/>
+<path d="M1828 1054 C1862 1054 1844 1286 1880 1286" stroke="currentColor" stroke-width="2" fill="none"/>
+<circle cx="1880" cy="1286" r="4" fill="currentColor"/>
+<rect x="1576" y="975" width="252" height="158" rx="8" fill="currentColor" fill-opacity=".065" stroke="currentColor" stroke-width="1.6"/>
+<text x="1702" y="1018" class="module" text-anchor="middle" >交付验收</text>
+<text x="1702" y="1051" class="code" text-anchor="middle" >MVP checks</text>
+<text x="1702" y="1087" class="sub" text-anchor="middle" >区分离线和真机结果</text>
+<text x="1702" y="1113" class="note" text-anchor="middle" style="font-size:15px">docs/handoff.md</text>
+<g id="topic-5-1">
+<text x="1902" y="801" class="label" text-anchor="start" >F1</text>
+<text x="1953" y="801" class="head" text-anchor="start" >干净安装</text>
+<text x="2114" y="801" class="sub" text-anchor="start" >本地测试</text>
+<text x="1902" y="833" class="label" text-anchor="start" >实现</text>
+<text x="1953" y="833" class="body" text-anchor="start" >依次运行 npm ci、npm run build、npm test。</text>
+<text x="1902" y="862" class="label" text-anchor="start" >验收</text>
+<text x="1953" y="862" class="note" text-anchor="start" >无真实凭证也能跑完模拟测试。</text>
+<path d="M1902 882h978" stroke="#d4dfe3"/>
+</g>
+<g id="topic-5-2">
+<text x="1902" y="917" class="label" text-anchor="start" >F4</text>
+<text x="1953" y="917" class="head" text-anchor="start" >回声测试</text>
+<text x="2114" y="917" class="sub" text-anchor="start" >真机私聊</text>
+<text x="1902" y="949" class="label" text-anchor="start" >实现</text>
+<text x="1953" y="949" class="body" text-anchor="start" >确认飞书事件和发消息权限，测试结束后停止回声模式。</text>
+<text x="1902" y="978" class="label" text-anchor="start" >验收</text>
+<text x="1953" y="978" class="note" text-anchor="start" >重新启动后仍能回复，每次只运行一个监听客户端。</text>
+<path d="M1902 998h978" stroke="#d4dfe3"/>
+</g>
+<g id="topic-5-3">
+<text x="1902" y="1033" class="label" text-anchor="start" >M2</text>
+<text x="1953" y="1033" class="head" text-anchor="start" >临时代号</text>
+<text x="2114" y="1033" class="sub" text-anchor="start" >连续对话</text>
+<text x="2874" y="1033" class="head" text-anchor="end" style="fill:#a43e10;font-size:18px">◇  待验证</text>
+<text x="1902" y="1065" class="label" text-anchor="start" >实现</text>
+<text x="1953" y="1065" class="body" text-anchor="start" >要求记住青松 47，随后直接追问代号。</text>
+<text x="1902" y="1094" class="label" text-anchor="start" >验收</text>
+<text x="1953" y="1094" class="note" text-anchor="start" >能答出青松 47，确认沿用了上一轮会话。</text>
+<path d="M1902 1114h978" stroke="#d4dfe3"/>
+</g>
+<g id="topic-5-4">
+<text x="1902" y="1149" class="label" text-anchor="start" >M2</text>
+<text x="1953" y="1149" class="head" text-anchor="start" >进程重启</text>
+<text x="2114" y="1149" class="sub" text-anchor="start" >恢复与切换</text>
+<text x="1902" y="1181" class="label" text-anchor="start" >实现</text>
+<text x="1953" y="1181" class="body" text-anchor="start" >保持同一 Bot Home 重启再追问，随后输入 /new。</text>
+<text x="1902" y="1210" class="label" text-anchor="start" >验收</text>
+<text x="1953" y="1210" class="note" text-anchor="start" >重启后能续聊，切换后再发消息会获得新会话 ID。</text>
+<path d="M1902 1230h978" stroke="#d4dfe3"/>
+</g>
+<g id="topic-5-5">
+<text x="1902" y="1265" class="label" text-anchor="start" >M2</text>
+<text x="1953" y="1265" class="head" text-anchor="start" >异常回归</text>
+<text x="2114" y="1265" class="sub" text-anchor="start" >离线模拟</text>
+<text x="1902" y="1297" class="label" text-anchor="start" >实现</text>
+<text x="1953" y="1297" class="body" text-anchor="start" >重复发送同一事件，模拟超时、缺失最终回答和投递失败。</text>
+<text x="1902" y="1326" class="label" text-anchor="start" >验收</text>
+<text x="1953" y="1326" class="note" text-anchor="start" >模型不会重复调用，下一条有效消息仍可处理。</text>
+</g>
+</g>
+<g color="#9e3a5c" id="branch-6">
+<path d="M1470 1054 C1572 1054 1530 1670 1576 1670" fill="none" stroke="currentColor" stroke-width="4"/>
+<path d="M1828 1670 C1862 1670 1844 1438 1880 1438" stroke="currentColor" stroke-width="2" fill="none"/>
+<circle cx="1880" cy="1438" r="4" fill="currentColor"/>
+<path d="M1828 1670 C1862 1670 1844 1554 1880 1554" stroke="currentColor" stroke-width="2" fill="none"/>
+<circle cx="1880" cy="1554" r="4" fill="currentColor"/>
+<path d="M1828 1670 C1862 1670 1844 1670 1880 1670" stroke="currentColor" stroke-width="2" fill="none"/>
+<circle cx="1880" cy="1670" r="4" fill="currentColor"/>
+<path d="M1828 1670 C1862 1670 1844 1786 1880 1786" stroke="currentColor" stroke-width="2" fill="none"/>
+<circle cx="1880" cy="1786" r="4" fill="currentColor"/>
+<path d="M1828 1670 C1862 1670 1844 1902 1880 1902" stroke="currentColor" stroke-width="2" fill="none"/>
+<circle cx="1880" cy="1902" r="4" fill="currentColor"/>
+<rect x="1576" y="1591" width="252" height="158" rx="8" fill="currentColor" fill-opacity=".065" stroke="currentColor" stroke-width="1.6"/>
+<text x="1702" y="1634" class="module" text-anchor="middle" >试用反馈</text>
+<text x="1702" y="1667" class="code" text-anchor="middle" >After MVP</text>
+<text x="1702" y="1703" class="sub" text-anchor="middle" >实际遇到问题再排期</text>
+<text x="1702" y="1729" class="note" text-anchor="middle" style="font-size:15px">docs/backlog.md</text>
+<g id="topic-6-1">
+<text x="1902" y="1417" class="label" text-anchor="start" >U1</text>
+<text x="1953" y="1417" class="head" text-anchor="start" >使用记录</text>
+<text x="2114" y="1417" class="sub" text-anchor="start" >按场景复现</text>
+<text x="1902" y="1449" class="label" text-anchor="start" >实现</text>
+<text x="1953" y="1449" class="body" text-anchor="start" >记录版本、现象、预期、影响和频率，不复制私人消息。</text>
+<text x="1902" y="1478" class="label" text-anchor="start" >验收</text>
+<text x="1953" y="1478" class="note" text-anchor="start" >每次只选一个影响大的问题，用原场景回归。</text>
+<path d="M1902 1498h978" stroke="#d4dfe3"/>
+</g>
+<g id="topic-6-2">
+<text x="1902" y="1533" class="label" text-anchor="start" >U1</text>
+<text x="1953" y="1533" class="head" text-anchor="start" >连接稳定</text>
+<text x="2114" y="1533" class="sub" text-anchor="start" >按需常驻</text>
+<text x="1902" y="1565" class="label" text-anchor="start" >实现</text>
+<text x="1953" y="1565" class="body" text-anchor="start" >若经常忘记启动或遇到意外退出，再引入 launchd 用户服务。</text>
+<text x="1902" y="1594" class="label" text-anchor="start" >验收</text>
+<text x="1953" y="1594" class="note" text-anchor="start" >重新登录后可收发，只有一个客户端在线。</text>
+<path d="M1902 1614h978" stroke="#d4dfe3"/>
+</g>
+<g id="topic-6-3">
+<text x="1902" y="1649" class="label" text-anchor="start" >U1</text>
+<text x="1953" y="1649" class="head" text-anchor="start" >等待体验</text>
+<text x="2114" y="1649" class="sub" text-anchor="start" >思考提示与停止</text>
+<text x="1902" y="1681" class="label" text-anchor="start" >实现</text>
+<text x="1953" y="1681" class="body" text-anchor="start" >若出现长时间等待，先给慢请求加提示，再考虑 /stop。</text>
+<text x="1902" y="1710" class="label" text-anchor="start" >验收</text>
+<text x="1953" y="1710" class="note" text-anchor="start" >短回答不刷屏，长回答能了解进度。</text>
+<path d="M1902 1730h978" stroke="#d4dfe3"/>
+</g>
+<g id="topic-6-4">
+<text x="1902" y="1765" class="label" text-anchor="start" >U1</text>
+<text x="1953" y="1765" class="head" text-anchor="start" >回答长度</text>
+<text x="2114" y="1765" class="sub" text-anchor="start" >分段发送</text>
+<text x="1902" y="1797" class="label" text-anchor="start" >实现</text>
+<text x="1953" y="1797" class="body" text-anchor="start" >遇到发送长度限制时，按段落切分，按顺序发送。</text>
+<text x="1902" y="1826" class="label" text-anchor="start" >验收</text>
+<text x="1953" y="1826" class="note" text-anchor="start" >长回答能读全，短回答仍只发一条。</text>
+<path d="M1902 1846h978" stroke="#d4dfe3"/>
+</g>
+<g id="topic-6-5">
+<text x="1902" y="1881" class="label" text-anchor="start" >U1</text>
+<text x="1953" y="1881" class="head" text-anchor="start" >按需扩展</text>
+<text x="2114" y="1881" class="sub" text-anchor="start" >以真实需求为准</text>
+<text x="1902" y="1913" class="label" text-anchor="start" >实现</text>
+<text x="1953" y="1913" class="body" text-anchor="start" >反复说明偏好时再加人格和记忆，有项目任务再考虑独立 Worker。</text>
+<text x="1902" y="1942" class="label" text-anchor="start" >验收</text>
+<text x="1953" y="1942" class="note" text-anchor="start" >额外能力不影响纯聊天，MVP 不依赖 SQLite、Worker 或 Orca。</text>
+</g>
+</g>
+<rect x="1374" y="986" width="192" height="136" rx="8" fill="#14384a"/>
+<text x="1470" y="1042" class="" text-anchor="middle" font-size="37" font-weight="650" style="fill:#fff">MyLuLu</text>
+<text x="1470" y="1084" class="" text-anchor="middle" font-size="21" style="fill:#def6eb">本地个人助手</text>
+<text x="1470" y="198" class="head" text-anchor="middle" >飞书回声</text>
+<text x="1470" y="254" class="body" text-anchor="middle" >飞书私聊</text>
+<path d="M1470 272v16m-5 -5l5 5 5 -5" stroke="#648394" stroke-width="1.7" fill="none"/>
+<text x="1470" y="314" class="body" text-anchor="middle" >解析文字</text>
+<path d="M1470 332v16m-5 -5l5 5 5 -5" stroke="#648394" stroke-width="1.7" fill="none"/>
+<text x="1470" y="374" class="body" text-anchor="middle" >消息去重</text>
+<path d="M1470 392v16m-5 -5l5 5 5 -5" stroke="#648394" stroke-width="1.7" fill="none"/>
+<text x="1470" y="434" class="body" text-anchor="middle" >固定回复</text>
+<path d="M1470 452v16m-5 -5l5 5 5 -5" stroke="#648394" stroke-width="1.7" fill="none"/>
+<text x="1470" y="494" class="body" text-anchor="middle" >原聊天发送</text>
+<path d="M1470 512v16m-5 -5l5 5 5 -5" stroke="#648394" stroke-width="1.7" fill="none"/>
+<text x="1470" y="554" class="body" text-anchor="middle" >手机收到</text>
+<text x="1470" y="1490" class="head" text-anchor="middle" >正式对话</text>
+<text x="1470" y="1546" class="body" text-anchor="middle" >私聊输入</text>
+<path d="M1470 1564v16m-5 -5l5 5 5 -5" stroke="#648394" stroke-width="1.7" fill="none"/>
+<text x="1470" y="1606" class="body" text-anchor="middle" >按序处理</text>
+<path d="M1470 1624v16m-5 -5l5 5 5 -5" stroke="#648394" stroke-width="1.7" fill="none"/>
+<text x="1470" y="1666" class="body" text-anchor="middle" >读取映射</text>
+<path d="M1470 1684v16m-5 -5l5 5 5 -5" stroke="#648394" stroke-width="1.7" fill="none"/>
+<text x="1470" y="1726" class="body" text-anchor="middle" >DSH 对话</text>
+<path d="M1470 1744v16m-5 -5l5 5 5 -5" stroke="#648394" stroke-width="1.7" fill="none"/>
+<text x="1470" y="1786" class="body" text-anchor="middle" >更新映射</text>
+<path d="M1470 1804v16m-5 -5l5 5 5 -5" stroke="#648394" stroke-width="1.7" fill="none"/>
+<text x="1470" y="1846" class="body" text-anchor="middle" >原聊天回复</text>
+<path d="M52 1998h2836" stroke="#a9bfca"/>
+<text x="52" y="2051" class="head" text-anchor="start" >建议顺序</text>
+<text x="233" y="2051" class="body" text-anchor="start" >v0.1  飞书私聊收发（F1 至 F4）     →     v0.2  DSH 对话与续聊（D1、D2、S1、M1、M2）     →     v0.3  按真实反馈迭代（U1）</text>
+<text x="233" y="2092" class="note" text-anchor="start" >实施步骤见 docs/implementation-plan.md，交付结果与下一接手点见 docs/handoff.md。</text>
+<text x="2888" y="2051" class="head" text-anchor="end" style="fill:#a43e10">◇  待验证</text>
+<text x="2888" y="2092" class="note" text-anchor="end" >真实飞书收发、专用 DSH 和端到端对话分别记录结果。</text>
+</svg>

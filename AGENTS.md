@@ -24,8 +24,15 @@ or copied `.env` files.
 
 ## Delivery scope
 
-The first implementation phase is a local terminal Bot. Feishu and Orca integrations come later through
-adapters. DSH should be driven through its headless JSON mode with persistent `session-id` values.
+Deliver Feishu first for one local user. Follow `docs/implementation-plan.md` and record progress in
+`docs/handoff.md`. Start with a private Feishu text reply over the official SDK's WebSocket connection
+(v0.1). This must work without DSH. Then use DSH headless JSON and persist per-chat session IDs in
+`~/.mylulu/sessions.json` for multi-turn chat, restart recovery and `/new` (v0.2 MVP).
+
+Keep the Feishu app available only to its owner via Feishu settings. Skip local accounts, pairing,
+roles and approval workflows. Defer a terminal UI, SQLite, workers and Orca until usage warrants them.
+Separate offline test results from real Feishu and DSH verification. Never claim a live round trip
+based on simulated events.
 
 The coordinator Bot should keep its work in the Bot home. Project edits belong to workers in isolated
 workspaces.
@@ -35,4 +42,4 @@ workspaces.
 Run long-lived or agent-launched commands with `ORCA_BACKGROUND_LAUNCH=1`. Do not open or focus desktop
 windows. Validate the DSH adapter with a harmless prompt before testing worker execution.
 
-Read `docs/architecture.md` and `docs/handoff.md` before making implementation changes.
+Read `docs/architecture.md`, `docs/handoff.md` and `docs/implementation-plan.md` before implementation.

@@ -1,18 +1,19 @@
 # MyLuLu
 
-MyLuLu is a lightweight personal Bot runtime.
+运行在个人电脑上的飞书助手。通过飞书私聊发送文字，本机 DSH 负责对话，MyLuLu 负责收发和会话恢复。
 
-The first version uses the locally installed DSH headless agent as its coordinator. It will later gain
-worker adapters for Codex and other agents, an Orca orchestration backend, and a Feishu channel adapter.
+**当前为计划阶段，尚无可运行的 Bot。** 接手请从 [交接记录](docs/handoff.md) 的 F1 开始。
 
-This repository is intentionally separate from Orca. Orca remains an optional execution backend and its
-source tree is not part of the MyLuLu implementation.
+| 版本 | 交付目标 |
+| --- | --- |
+| v0.1 | 飞书私聊收发固定回复，无需模型 |
+| v0.2 | 真实 DSH 对话、重启续聊、`/new`，交付个人试用 |
+| v0.3 | 根据实际使用反馈逐项改进 |
 
-## Status
+## 开发资料
 
-Design and handoff prepared. Runtime implementation has not started.
-
-## Documents
-
-- [`docs/architecture.md`](docs/architecture.md) contains the architecture and phase boundaries.
-- [`docs/handoff.md`](docs/handoff.md) contains the next-session implementation brief and acceptance checks.
+- [工程约束](AGENTS.md)
+- [详细实施计划与验收用例](docs/implementation-plan.md)
+- [架构与接口](docs/architecture.md)
+- [架构思维导图](docs/architecture-mindmap.svg)
+- [试用反馈](docs/backlog.md)

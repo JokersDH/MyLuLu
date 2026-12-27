@@ -1,189 +1,64 @@
-# MyLuLu Architecture
+# MyLuLu 架构 · 单人飞书 MVP
 
-Status: design approved for the first implementation phase.
+[实施计划](implementation-plan.md)定义任务和验收顺序。[思维导图](architecture-mindmap.svg)展示各模块如何配合。此处接口用于交接，代码尚未实现。
 
-## 1. Purpose
-
-MyLuLu is a small, local-first personal Bot runtime. DSH provides the coordinator agent. MyLuLu owns
-conversation routing, durable Bot state, memory and skills, worker dispatch, and channel adapters.
-
-The design keeps the Bot runtime independent from Orca. Orca can be added as one worker backend later.
-
-## 2. Runtime model
+## 一条消息的路径
 
 ```text
-Channel adapter
-  -> Bot runtime
-       -> conversation store
-       -> DSH coordinator adapter
-       -> memory and skill store
-       -> worker dispatcher
-            -> direct worker process
-            -> Orca orchestration backend (later)
-  <- delivery adapter
+本人飞书私聊
+  → 官方 SDK 长连接 → 提取文字、过滤重复消息
+  → v0.1 固定回复 ───────────────────────────┐
+  → v0.2 当前聊天队列                       │
+       ├─ /new → 清除当前会话映射 → 回复提示  │
+       └─ 普通消息 → 读取 sessionId          │
+                  → 本机 DSH → 保存 sessionId │
+                  → 最终文字 ────────────────┤
+  ← 飞书原私聊 ← SDK 发送文本 ←──────────────┘
 ```
 
-The DSH process is the reasoning engine. MyLuLu remains responsible for state, policy, and delivery.
+每次仅启动一种模式。回声模式独立于 DSH，正式模式直接使用本机模型配置。进程退出或电脑休眠时无法保证收发。首版支持重启后继续已完成的对话，不承诺恢复中断的生成、离线消息或跨进程去重。
 
-## 3. First phase
+## 最小代码边界
 
-The first phase exposes a local terminal channel. It proves the runtime without introducing Feishu or
-Electron dependencies.
+| 文件 | 负责 | 外部依赖 |
+| --- | --- | --- |
+| `src/index.ts` | 选择模式，组合处理函数，启动和停止进程 | Node.js |
+| `src/config.ts` | 读取当前模式所需配置，展开用户目录 | 环境或宿主凭证库 |
+| `src/channels/feishu.ts` | 连接、解析事件、去重、向原聊天发送文字 | 官方 Node SDK |
+| `src/runtime/bot.ts` | 固定回复或按聊天顺序调用模型，处理 /new 和错误 | 注入下列函数 |
+| `src/runtime/session.ts` | 加载和保存聊天映射 | 本地 JSON 文件 |
+| `src/agents/dsh/index.ts` | 启动单轮子进程，转换 JSON 事件，超时清理 | 已安装的 dsh |
 
-The first phase includes:
-
-- DSH headless JSON invocation
-- Persistent DSH `session-id` per conversation
-- A dedicated DSH profile named `mylulu-bot`
-- A dedicated DSH home at `~/.dsh/mylulu-bot`
-- A Bot home at `~/.mylulu`
-- `SOUL.md`, `MEMORY.md`, topic memory, and skills
-- A local task and worker state store
-- A worker adapter seam, with direct process execution as the first backend
-- Explicit coordinator tools for dispatch, status, stop, memory, and skill writes
-
-The first phase excludes Feishu, group conversations, Electron, Orca source imports, and vector search.
-
-## 4. Modules
-
-### Runtime
-
-`BotRuntime` owns the turn lifecycle. It maps an inbound message to a conversation, assembles the DSH
-prompt, consumes DSH events, invokes coordinator tools, and records the result.
-
-### DSH adapter
-
-The initial adapter uses:
-
-```text
-dsh --profile mylulu-bot --json
-dsh --profile mylulu-bot --json --session-id <id>
-```
-
-Each invocation can exit after a turn while the DSH session remains resumable. The adapter parses the
-session, status, final, and error events into a provider-neutral event model.
-
-ACP remains a later option for a long-lived DSH process or richer streaming control.
-
-### Conversation store
-
-The store maps a logical conversation to a DSH session:
-
-```text
-conversation id
-channel
-external id
-dsh session id
-last turn
-status
-```
-
-The first implementation can use SQLite. The store must support idempotent turn admission and recovery
-after a process restart.
-
-### Memory and skills
-
-The Bot home uses this layout:
-
-```text
-~/.mylulu/
-  SOUL.md
-  MEMORY.md
-  memory/
-  skills/
-  journal/
-```
-
-`SOUL.md` contains identity and durable operating rules. `MEMORY.md` contains explicit user-approved
-facts and preferences. `memory/` contains detailed notes. `skills/` contains reusable procedures. Work
-state belongs in the task store rather than long-term memory.
-
-### Worker dispatcher
-
-The dispatcher exposes a provider-neutral interface:
+共享约定可以直接放入相应模块，使用函数即可。
 
 ```ts
-interface WorkerBackend {
-  start(spec: WorkerSpec): Promise<WorkerHandle>
-  status(id: string): Promise<WorkerStatus>
-  stop(id: string): Promise<void>
-  result(id: string): Promise<WorkerResult>
+type Incoming = { chatId: string; messageId: string; text: string }
+type SendText = (chatId: string, text: string) => Promise<void>
+type Ask = (text: string, sessionId?: string) =>
+  Promise<{ text: string; sessionId: string }>
+type Sessions = {
+  get(chatId: string): Promise<string | undefined>
+  set(chatId: string, sessionId: string): Promise<void>
+  clear(chatId: string): Promise<void>
 }
 ```
 
-The initial backend can launch a direct Codex or OpenCode process in an isolated worktree. An Orca
-backend can later call `orca orchestration worker-start` without changing the coordinator or channel code.
+飞书消息 ID 仅用于去重，聊天 ID 用于路由和查找会话，DSH 会话 ID 用于恢复模型上下文。`~/.mylulu/sessions.json` 示例仅含占位值。
 
-### Channel adapters
-
-Channels use a small interface:
-
-```ts
-interface ChannelAdapter {
-  receive(): AsyncIterable<InboundMessage>
-  send(message: OutboundMessage): Promise<void>
-  update(messageId: string, update: MessageUpdate): Promise<void>
+```json
+{
+  "chat-example": "session-example"
 }
 ```
 
-The terminal adapter comes first. The Feishu adapter will own WebSocket events, owner pairing, cards,
-thread mapping, and delivery retries when it is added.
+## 本地运行边界
 
-## 5. Coordinator policy
+- 飞书应用在平台设置为仅本人可用。MyLuLu 只处理一对一文本，无登录、配对、角色或审批模块。应用若对外开放，其他可发私信者也能调用本机 DSH。当前设计只适用于个人范围。
+- 应用凭证仅由飞书客户端使用。DSH 从环境或宿主凭证库获得模型凭证，避免把飞书密钥传给子进程。不在仓库、会话文件和日志里复制凭证或聊天原文。
+- 使用独立的 `DSH_HOME=~/.dsh/mylulu-bot`，通过 `--profile mylulu-bot` 启动。Node 以实际绝对路径传入目录。协调器工作目录是 `~/.mylulu`，仅用于对话，不在项目目录执行编辑。
+- 首轮调用 `dsh --profile mylulu-bot --json`，续聊追加 `--session-id <id>`。提示输入位置与字段名按本机版本核实。每轮进程可退出，完整上下文由专用 DSH 目录管理。
+- 同一聊天内的 `/new` 排在前一轮之后。会话更新失败时保留旧文件并向用户说明续聊可能受影响，避免重复调用 DSH。
 
-The DSH coordinator handles simple questions, clarification, task decomposition, worker dispatch, and
-result summaries. It should not edit project repositories directly.
+## 试用后再扩展
 
-Code work goes to a worker with an isolated worktree. The coordinator receives worker status and result
-events, then reports the outcome through the active channel.
-
-The runtime should expose narrow tools to the coordinator rather than asking the model to invent shell
-commands for internal state transitions.
-
-## 6. Isolation
-
-MyLuLu must not mutate existing DSH profiles. The launcher selects the dedicated profile and home:
-
-```text
-DSH_PROFILE=mylulu-bot
-DSH_HOME=~/.dsh/mylulu-bot
-BOT_HOME=~/.mylulu
-```
-
-Provider credentials may be reused through environment variables or the host credential store. Secrets
-must not be copied into this repository or into Bot memory.
-
-The coordinator runs from the Bot home. Workers run from project workspaces outside the Bot home.
-
-## 7. Later integrations
-
-### Feishu
-
-Feishu becomes a channel adapter. The existing Orca Lark implementation is a reference for WebSocket
-handling, owner pairing, message deduplication, status cards, approval callbacks, and reply outbox
-semantics. MyLuLu should not import Orca source to obtain these features.
-
-### Orca
-
-Orca becomes an optional `WorkerBackend`. The first integration can invoke the Orca CLI. A deeper runtime
-integration can be evaluated after the local DSH and direct-worker paths are stable.
-
-## 8. Delivery phases
-
-1. Build the DSH adapter and local terminal channel.
-2. Add conversation persistence and Bot home loading.
-3. Add explicit coordinator tools and memory protection.
-4. Add direct Codex worker dispatch and result collection.
-5. Add the Orca worker backend.
-6. Add Feishu as a channel adapter.
-7. Add approval cards, attachments, group threads, and scheduled work as separate capabilities.
-
-## 9. Architecture decisions
-
-- Reuse the installed DSH executable instead of copying DSH source.
-- Use a dedicated DSH profile and `DSH_HOME` for MyLuLu.
-- Start with DSH headless JSON and persistent session IDs.
-- Keep the coordinator independent from worker implementation.
-- Keep the first channel local and add Feishu later.
-- Store durable Bot knowledge as local Markdown and operational state in SQLite.
-- Treat Orca as an optional backend rather than a dependency of the Bot core.
+先按[反馈清单](backlog.md)决定是否需要思考提示、分段回复、后台常驻或人格文件。若加入代码执行，协调器只分发，Worker 在独立工作区编辑，测试 Worker 之前先验证无害 DSH 对话。Orca 可作为后续可选执行后端，通过 CLI 调用，不导入或修改其源码。

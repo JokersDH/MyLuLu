@@ -1,81 +1,52 @@
-# MyLuLu Handoff
+# MyLuLu 执行交接
 
-This document is for the next implementation session opened from `/Users/hh/Desktop/joker/MyLuLu`.
+**当前接手点为 F1。** 本地已有方案和空目录，尚无可启动的 Bot。飞书应用、凭证可用性和专用 DSH 调用均未在本轮验证。任务变动后同步更新本段与下表。
 
-## Current state
+## 可直接交给执行 Agent 的指令
 
-- The repository was empty when the design was prepared.
-- `AGENTS.md`, `README.md`, and `docs/architecture.md` now define the project boundary.
-- No runtime code has been implemented.
-- The Orca worktree at `/Users/hh/Desktop/joker/orca` was not modified.
+> 在 /Users/hh/Desktop/joker/MyLuLu 工作。先读 AGENTS.md、docs/architecture.md、docs/handoff.md 和 docs/implementation-plan.md，检查工作区并保留已有修改。从下表首个未完成任务开始，先交付 v0.1 飞书私聊固定回复，再接通 v0.2 DSH 连续对话和重启恢复。缺外部条件时写明具体缺项，继续不依赖该条件的实现和测试。只做 MVP，交付时区分真实联调和模拟结果，更新本表、README 和下一接手点。不要修改 Orca 或既有 DSH 配置，不要把密钥写入仓库或回复。
 
-## Local DSH observations
+## 进度表
 
-The machine currently has:
+| 编号 | 交付项 | 依赖 | 当前状态 | 验收记录或待办 |
+| --- | --- | --- | --- | --- |
+| F1 | 工程、配置、脚本 | 无 | 未开始 | 确认 Node 与 SDK 版本 |
+| F2 | 飞书长连接和入站文本 | F1 | 未开始 | 事件样例测试 |
+| F3 | 固定回复和去重 | F2 | 未开始 | 并发重复消息测试 |
+| F4 | 手机真实私聊 | F3、应用可用 | 未开始 | 确认订阅、发布与收发 |
+| D1 | 专用 DSH 和模型调用 | 本机 dsh、模型凭证 | 未开始 | 无害提问，核对 final |
+| D2 | JSON 适配器 | F1、D1 协议样例 | 未开始 | 模拟异常和真实续聊分开记录 |
+| S1 | 会话文件 | F1 | 未开始 | 临时目录重启读取 |
+| M1 | 正式入口和使用说明 | F3、D2、S1 | 未开始 | 离线全链路与 /new |
+| M2 | 真实 MVP 验收 | F4、D1、M1 | 未开始 | 按实施计划逐项记录结果 |
+| U1 | 用户试用 | M2 | 待试用 | [反馈清单](backlog.md) |
 
-- DSH `0.2.1-rc.2`
-- Codex CLI `0.177.4`
-- OpenCode `1.19.6`
-- Pi `1.10.0`
+状态可用未开始、进行中、离线通过、待外部条件、已完成。记录实际命令、结果和剩余失败场景。交接时注明有没有在运行的进程及其启动模式。避免留下两个同时消费事件的客户端。
 
-`dsh --profile headless --json` starts and emits a `session` event with a resumable session ID. The
-current default headless route then fails because it expects a DeepSeek official provider credential.
-Applying the existing ACP provider patch reached the CSI route but returned a proxy authentication
-failure. The headless profile also reports a missing optional Claude hook package.
+## 预期运行命令
 
-These are profile and credential setup issues. They do not require copying DSH source code.
+以下由 F1 和 M1 提供，目前尚不能执行。首次建立工程时用 npm 安装依赖并生成锁文件，已有锁文件的工作区可按下列命令复现。
 
-## Next implementation task
-
-Create the dedicated MyLuLu DSH profile and launcher without touching existing profiles.
-
-Recommended defaults:
-
-```text
-profile: mylulu-bot
-DSH_HOME: ~/.dsh/mylulu-bot
-BOT_HOME: ~/.mylulu
-channel: terminal
-protocol: dsh headless JSON
+```sh
+export ORCA_BACKGROUND_LAUNCH=1
+npm ci
+npm run build
+npm test
+npm run start:echo
 ```
 
-The profile should include the headless bundle, use an explicitly selected provider and model, and avoid
-loading unrelated desktop or Claude hook packages. Credentials must be read from the environment or the
-host credential store.
+完成 F4 后用 Ctrl+C 停止回声模式。M1 完成后在同一环境执行 `npm start` 试用。切回回声排障时先停止正式入口。正常停止应关闭连接并回收本进程启动的 DSH。
 
-## Implementation order
+## 已知环境线索
 
-1. Add a minimal Node and TypeScript project configuration.
-2. Implement `DshAgentAdapter` around `dsh --profile mylulu-bot --json`.
-3. Persist the first `sessionId` and resume it on the next prompt.
-4. Add a terminal channel with one-shot and interactive modes.
-5. Add Bot home initialization with `SOUL.md`, `MEMORY.md`, `memory/`, and `skills/`.
-6. Add a small SQLite conversation and task store.
-7. Add explicit coordinator tools for worker dispatch and memory writes.
-8. Add a direct Codex worker backend after the DSH conversation loop is stable.
+此前观察到 DSH 0.2.1-rc.2。旧 headless 能返回 session，但缺官方服务商凭证，另一路由曾返回代理认证失败，另有可选 Claude hook 缺失提示。这些是历史观察，接手时以专用 Profile 实测为准。不要为解决认证问题改写 desktop、acp 或 headless。
 
-## First acceptance checks
+## 快速排障
 
-- Existing DSH profiles remain byte-for-byte unchanged.
-- MyLuLu starts with the dedicated profile and home.
-- A harmless prompt returns a final answer through JSON events.
-- The second prompt resumes the same DSH session.
-- Restarting MyLuLu resumes the same conversation.
-- Bot home files are created under `~/.mylulu`, never in a project repository.
-- No secret or copied `.env` file is written to MyLuLu.
-- A worker task runs outside the Bot home when the worker backend is added.
-
-## Deferred work
-
-- Feishu WebSocket and card delivery
-- Orca orchestration backend
-- Group threads and multi-user permissions
-- Attachments and images
-- Vector search
-- Scheduled automations
-
-## Important boundary
-
-Do not solve profile authentication by editing `~/.dsh/profiles/desktop`, `acp`, or `headless`. Create a
-MyLuLu-specific profile and make the credential source explicit. Do not import Orca modules into the first
-runtime implementation.
+| 现象 | 优先检查 |
+| --- | --- |
+| 控制台无法保存长连接 | 凭证对应的应用、回声客户端是否在线、网络状态 |
+| 已连接但收不到 | 应用版本、本人可用范围、私聊权限、事件订阅及重复实例 |
+| 能收到但没有固定回复 | SDK 发送业务码、发送权限、原 chat_id 与文本序列化 |
+| 回声正常但模型没回答 | 单独运行 D1，检查服务商、模型、代理、final 和超时 |
+| 重启后失忆 | 检查 Bot Home、会话文件、DSH_HOME 和 --session-id 的实际传递 |
