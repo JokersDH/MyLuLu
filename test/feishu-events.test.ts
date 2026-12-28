@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
+import * as lark from '@larksuiteoapi/node-sdk'
 
 import {
   FeishuApiError,
@@ -37,10 +38,10 @@ test('accepts a user private text message and preserves the text', () => {
   })
 })
 
-test('ignores group messages, non-text messages, robot senders and blank text', () => {
+test('ignores unmentioned group messages, unsupported message types, robot senders and blank text', () => {
   const cases = [
     messageEvent({ chatType: 'group' }),
-    messageEvent({ messageType: 'image', content: JSON.stringify({ image_key: 'img_example' }) }),
+    messageEvent({ messageType: 'audio', content: JSON.stringify({ file_key: 'audio_example' }) }),
     messageEvent({ senderType: 'app' }),
     messageEvent({ content: JSON.stringify({ text: ' \n\t ' }) }),
   ]
@@ -48,6 +49,70 @@ test('ignores group messages, non-text messages, robot senders and blank text', 
   for (const event of cases) {
     assert.equal(parseMessageEvent(event).accepted, false)
   }
+})
+
+test('accepts group messages only when the bot open_id is explicitly mentioned, and removes its mention key', () => {
+  const event = {
+    sender: { sender_type: 'user' },
+    message: {
+      message_id: 'om_group',
+      chat_id: 'oc_group',
+      chat_type: 'group',
+      message_type: 'text',
+      thread_id: 'omt_thread_a',
+      content: JSON.stringify({ text: '@_user_1 大家好' }),
+      mentions: [
+        { key: '@_user_1', id: { open_id: 'ou_bot' }, name: 'MyLuLu' },
+        { key: '@_all', id: { open_id: 'ou_bot' }, name: '所有人' },
+      ],
+    },
+  }
+  assert.deepEqual(parseMessageEvent(event, { botOpenId: 'ou_bot' }), {
+    accepted: true,
+    message: {
+      chatId: 'oc_group',
+      messageId: 'om_group',
+      text: '大家好',
+      chatType: 'group',
+      threadId: 'omt_thread_a',
+    },
+  })
+  assert.deepEqual(parseMessageEvent(event), { accepted: false, reason: 'not-mentioned' })
+  assert.deepEqual(parseMessageEvent(event, { botOpenId: 'ou_other' }), {
+    accepted: false,
+    reason: 'not-mentioned',
+  })
+})
+
+test('accepts image and file messages as attachment references without inventing caption text', () => {
+  assert.deepEqual(
+    parseMessageEvent(
+      messageEvent({
+        messageType: 'image',
+        content: JSON.stringify({ image_key: 'img_example' }),
+      }),
+    ),
+    {
+      accepted: true,
+      message: { chatId: 'oc_example', messageId: 'om_example', text: '' },
+      attachments: [{ kind: 'image', fileKey: 'img_example' }],
+    },
+  )
+  assert.deepEqual(
+    parseMessageEvent(
+      messageEvent({
+        messageType: 'file',
+        content: JSON.stringify({ file_key: 'file_example', file_name: 'notes.txt' }),
+      }),
+    ),
+    {
+      accepted: true,
+      message: { chatId: 'oc_example', messageId: 'om_example', text: '' },
+      attachments: [
+        { kind: 'file', fileKey: 'file_example', fileName: 'notes.txt' },
+      ],
+    },
+  )
 })
 
 test('rejects malformed content or missing fields without revealing their values', () => {
@@ -210,4 +275,50 @@ test('logs only a safe Feishu business code when delivery fails', async () => {
 
   assert.ok(lines.some((line) => line.includes('FeishuApiError:99991663')))
   assert.doesNotMatch(lines.join('\n'), /permission denied/)
+})
+
+test('Feishu SDK im.message.receive_v1 group payloads keep mentions, thread, and text for parsing', async () => {
+  let received: unknown
+  const dispatcher = new lark.EventDispatcher({ loggerLevel: lark.LoggerLevel.warn })
+  dispatcher.register({
+    'im.message.receive_v1': async (data: unknown) => {
+      received = data
+    },
+  })
+  await dispatcher.invoke(
+    {
+      schema: '2.0',
+      header: { event_type: 'im.message.receive_v1' },
+      event: {
+        sender: { sender_type: 'user' },
+        message: {
+          message_id: 'om_sdk_group',
+          chat_id: 'oc_group',
+          chat_type: 'group',
+          thread_id: 'omt_sdk',
+          message_type: 'text',
+          content: JSON.stringify({ text: '@_user_1 你好' }),
+          mentions: [
+            {
+              key: '@_user_1',
+              id: { open_id: 'ou_bot' },
+              name: 'MyLuLu',
+            },
+          ],
+        },
+      },
+    },
+    { needCheck: false },
+  )
+
+  assert.deepEqual(parseMessageEvent(received, { botOpenId: 'ou_bot' }), {
+    accepted: true,
+    message: {
+      chatId: 'oc_group',
+      messageId: 'om_sdk_group',
+      text: '你好',
+      chatType: 'group',
+      threadId: 'omt_sdk',
+    },
+  })
 })

@@ -17,6 +17,7 @@ if (reportPath) {
     reportPath,
     JSON.stringify({
       pid: process.pid,
+      cwd: process.cwd(),
       argv,
       input,
       leakedEnvKeys: Object.keys(process.env).filter(
@@ -63,6 +64,10 @@ if (scenario === 'timeout') {
   await write(line({ type: 'session', sessionId, cwd: process.cwd() }))
   await write('this is not json\n')
   await write(line({ type: 'final', text: input }))
+} else if (scenario === 'worker-write') {
+  fs.writeFileSync('dsh-worker-output.txt', 'DSH_WORKER_OK\n', 'utf8')
+  await write(line({ type: 'session', sessionId, cwd: process.cwd() }))
+  await write(line({ type: 'final', text: `完成：${input}` }))
 } else {
   const session = line({ type: 'session', sessionId, cwd: process.cwd() })
   await write(session.slice(0, 13))

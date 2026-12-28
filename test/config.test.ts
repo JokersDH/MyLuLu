@@ -58,6 +58,11 @@ test('uses the dedicated DSH and Bot home defaults', () => {
     profile: 'mylulu-bot',
     command: 'dsh',
     timeoutMs: 120000,
+    workerWorktreeRoot: '/Users/example/.mylulu/worktrees',
+    workerCommand: 'codex',
+    workerTimeoutMs: 1800000,
+    workerDshHome: '/Users/example/.dsh/mylulu-worker',
+    workerDshProfile: 'mylulu-worker',
   })
 })
 
@@ -70,6 +75,39 @@ test('expands a configured BOT_HOME and does not reuse the host DSH_HOME', () =>
   assert.equal(settings.workingDirectory, '/Users/example/custom-bot')
   assert.equal(settings.dshHome, '/Users/example/.dsh/mylulu-bot')
   assert.equal(settings.profile, 'mylulu-bot')
+})
+
+test('configures Worker paths, Codex command and timeout with safe defaults', () => {
+  const defaults = loadDshSettings(
+    { BOT_HOME: '~/custom-bot' },
+    '/Users/example',
+  )
+  assert.equal(defaults.workerWorktreeRoot, '/Users/example/custom-bot/worktrees')
+
+  const configured = loadDshSettings(
+    {
+      WORKER_WORKTREE_ROOT: '~/worker-trees',
+      CODEX_COMMAND: '/opt/codex/bin/codex',
+      WORKER_TIMEOUT_MS: '4500',
+    },
+    '/Users/example',
+  )
+  assert.equal(configured.workerWorktreeRoot, '/Users/example/worker-trees')
+  assert.equal(configured.workerCommand, '/opt/codex/bin/codex')
+  assert.equal(configured.workerTimeoutMs, 4500)
+  assert.equal(configured.workerDshHome, '/Users/example/.dsh/mylulu-worker')
+  assert.equal(configured.workerDshProfile, 'mylulu-worker')
+
+  assert.equal(
+    loadDshSettings({ WORKER_TIMEOUT_MS: 'not-a-number' }, '/Users/example')
+      .workerTimeoutMs,
+    1800000,
+  )
+  assert.equal(
+    loadDshSettings({ WORKER_TIMEOUT_MS: 'Infinity' }, '/Users/example')
+      .workerTimeoutMs,
+    1800000,
+  )
 })
 
 test('parses explicit echo and default formal modes', () => {

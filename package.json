@@ -10,7 +10,10 @@
     "build": "tsc -p tsconfig.json",
     "test": "npm run build && node --test dist/test/*.test.js",
     "start": "node dist/src/index.js",
-    "start:echo": "node dist/src/index.js --mode echo"
+    "start:echo": "node dist/src/index.js --mode echo",
+    "service:install": "node dist/src/service/launchd.js install",
+    "service:uninstall": "node dist/src/service/launchd.js uninstall",
+    "service:status": "node dist/src/service/launchd.js status"
   },
   "dependencies": {
     "@larksuiteoapi/node-sdk": "1.78.0"

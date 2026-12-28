@@ -1,9 +1,13 @@
 import { constants } from 'node:fs'
-import { access, mkdir } from 'node:fs/promises'
+import { access, mkdir, readFile, writeFile } from 'node:fs/promises'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 import { createDshAsk } from './agents/dsh/index.js'
+import {
+  AttachmentStore,
+  DEFAULT_MAX_ATTACHMENT_BYTES,
+} from './attachments/store.js'
 import {
   createFeishuChannel,
   type ChannelLogger,
@@ -19,14 +23,50 @@ import {
   loadDshSettings,
   loadFeishuCredentials,
   parseMode,
+  resolveBotHome,
   type BotMode,
   type DshSettings,
   type FeishuCredentials,
 } from './config.js'
-import { createDshHandler, createEchoHandler } from './runtime/bot.js'
+import { MemoryStore } from './memory/store.js'
+import { ProjectStore } from './projects/registry.js'
+import { SkillStore } from './skills/store.js'
+import {
+  createDshHandler,
+  createEchoHandler,
+  type DshRuntimeDeps,
+} from './runtime/bot.js'
+import { InstanceLock } from './runtime/lock.js'
+import { ConversationQueue } from './runtime/conversation-queue.js'
+import { ConversationContextStore } from './runtime/conversation-context.js'
+import { BusinessOperations } from './runtime/operations.js'
 import { createSessionStore } from './runtime/session.js'
+import { FeishuTaskNotifier } from './runtime/task-notifier.js'
+import {
+  TaskCardActions,
+  type TaskReplyTarget,
+  type TaskTransport,
+} from './runtime/task-card.js'
+import { createScheduleExecutor } from './schedules/executor.js'
+import { Scheduler } from './schedules/scheduler.js'
+import { ScheduleStore } from './schedules/store.js'
+import { defaultTimeZone } from './schedules/time.js'
+import { ToolActionLedger } from './tools/action-ledger.js'
+import { ActionGuard } from './tools/action-guard.js'
+import { createDshIntentReviewer } from './tools/intent-reviewer.js'
+import { CoordinatorToolRuntime } from './tools/runtime.js'
+import { CodexWorkerBackend } from './workers/codex.js'
+import { WorkerDispatcher } from './workers/dispatcher.js'
+import { DshWorkerBackend } from './workers/dsh.js'
+import { TaskStore } from './workers/store.js'
 
-type AsyncIncomingHandler = (message: Incoming, sendText: SendText) => Promise<void>
+export type AsyncIncomingHandler = IncomingHandler & {
+  shutdown?: () => Promise<void>
+  attachTransport?: (transport: TaskTransport) => Promise<void> | void
+  handleCardAction?: (data: unknown) => Promise<unknown> | unknown
+  attachmentRoot?: string
+  attachmentMaxBytes?: number
+}
 
 export type ChannelFactory = (
   credentials: FeishuCredentials,
@@ -59,24 +99,187 @@ export async function prepareDshHandler(
 ): Promise<AsyncIncomingHandler> {
   await assertProfileReady(settings)
   await mkdir(settings.workingDirectory, { recursive: true, mode: 0o700 })
+  const memory = new MemoryStore(settings.workingDirectory)
+  await memory.initialize()
+  const inboxRoot = path.join(settings.workingDirectory, 'inbox')
+  const groupWorkingDirectory = path.join(settings.workingDirectory, 'public')
+  await mkdir(groupWorkingDirectory, { recursive: true, mode: 0o700 })
+  const attachments = new AttachmentStore(inboxRoot)
+  await attachments.initialize()
+  const codexBackend = new CodexWorkerBackend({
+    resultRoot: path.join(settings.workingDirectory, 'worker-results'),
+    command: settings.workerCommand,
+  })
+  const dshBackend = new DshWorkerBackend({
+    dshHome: settings.workerDshHome,
+    profile: settings.workerDshProfile,
+    command: settings.command,
+  })
+  const workers = new WorkerDispatcher({
+    taskStore: new TaskStore(path.join(settings.workingDirectory, 'tasks.json')),
+    worktreeRoot: settings.workerWorktreeRoot,
+    backends: [codexBackend, dshBackend],
+    timeoutMs: settings.workerTimeoutMs,
+    onComplete: async (task) => {
+      logger?.info(`Worker 任务完成：${task.id} ${task.backend} ${task.status}`)
+    },
+  })
+  await workers.initialize()
 
   const sessions = createSessionStore(path.join(settings.workingDirectory, 'sessions.json'))
   // Load early so a corrupt file fails startup with its recovery instructions.
   await sessions.get('__mylulu_startup_probe__')
+  const conversationContext = new ConversationContextStore(
+    path.join(settings.workingDirectory, 'contexts.json'),
+  )
+  await conversationContext.get('__mylulu_startup_probe__')
+  const projects = new ProjectStore(path.join(settings.workingDirectory, 'projects.json'))
+  await projects.list()
 
+  const projectRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..')
+  const skills = new SkillStore(path.join(settings.workingDirectory, 'skills'))
+  await skills.ensureBundled(path.join(projectRoot, 'resources', 'skills'))
+  const plainAsk = createDshAsk({
+    dshHome: settings.dshHome,
+    workingDirectory: settings.workingDirectory,
+    command: settings.command,
+    profile: settings.profile,
+    timeoutMs: settings.timeoutMs,
+    commandArgs: [
+      '--patch',
+      path.join(projectRoot, 'resources', 'dsh', 'coordinator-plain.patch.yml'),
+    ],
+  })
+  const plainPatch = await readFile(
+    path.join(projectRoot, 'resources', 'dsh', 'coordinator-plain.patch.yml'),
+    'utf8',
+  )
+  const toolsPluginPath = path.join(projectRoot, 'dsh-plugins', 'mylulu-tools', 'lib', 'index.js')
+  await access(toolsPluginPath, constants.R_OK)
+  const toolsOverlay = [
+    plainPatch.trimEnd(),
+    '- insert:',
+    '    - id: mylulu-tools',
+    `      name: ${JSON.stringify(toolsPluginPath)}`,
+    '',
+  ].join('\n')
+  const toolsOverlayDirectory = path.join(settings.workingDirectory, 'dsh')
+  await mkdir(toolsOverlayDirectory, { recursive: true, mode: 0o700 })
+  const toolsOverlayPath = path.join(toolsOverlayDirectory, 'coordinator-tools.patch.yml')
+  await writeFile(toolsOverlayPath, toolsOverlay, { encoding: 'utf8', mode: 0o600 })
   const ask = createDshAsk({
     dshHome: settings.dshHome,
     workingDirectory: settings.workingDirectory,
     command: settings.command,
     profile: settings.profile,
     timeoutMs: settings.timeoutMs,
+    commandArgs: ['--patch', toolsOverlayPath],
   })
-  return createDshHandler({ ask, sessions, ...(logger ? { logger } : {}) })
+  const reviewAsk = createDshAsk({
+    dshHome: settings.dshHome,
+    workingDirectory: settings.workingDirectory,
+    command: settings.command,
+    profile: settings.profile,
+    timeoutMs: settings.timeoutMs,
+    commandArgs: [
+      '--patch',
+      path.join(projectRoot, 'resources', 'dsh', 'coordinator-plain.patch.yml'),
+    ],
+  })
+  const intentReviewer = createDshIntentReviewer(reviewAsk, logger)
+  const conversationQueue = new ConversationQueue()
+  const baseDeps: DshRuntimeDeps = {
+    ask,
+    plainAsk,
+    sessions,
+    memory,
+    workers,
+    conversationQueue,
+    groupWorkingDirectory,
+    conversationContext,
+    projects,
+    skills,
+    ...(logger ? { logger } : {}),
+  }
+  const timezone = defaultTimeZone()
+  const scheduler = new Scheduler({
+    store: new ScheduleStore(path.join(settings.workingDirectory, 'schedules.json')),
+    executor: createScheduleExecutor(baseDeps),
+    defaultTimezone: timezone,
+    ...(logger ? { logger } : {}),
+  })
+  const actionLedger = new ToolActionLedger(
+    path.join(settings.workingDirectory, 'tool-actions.json'),
+  )
+  const actionGuard = new ActionGuard(actionLedger)
+  const operations = new BusinessOperations({
+    workers,
+    schedules: scheduler,
+    projects,
+    skills,
+    context: conversationContext,
+    sessions,
+    ledger: actionLedger,
+    actionGuard,
+    ...(logger ? { logger } : {}),
+  })
+  baseDeps.operations = operations
+  baseDeps.actionLedger = actionLedger
+  baseDeps.actionGuard = actionGuard
+  const toolRuntime = new CoordinatorToolRuntime({
+    workers,
+    schedules: scheduler,
+    memory,
+    timezone,
+    context: conversationContext,
+    projects,
+    skills,
+    ledger: actionLedger,
+    actionGuard,
+    operations,
+    intentReviewer,
+    ...(logger ? { logger } : {}),
+  })
+  await toolRuntime.start()
+  baseDeps.toolRuntime = toolRuntime
+  const handler = createDshHandler({
+    ...baseDeps,
+    schedules: scheduler,
+    scheduleTimezone: timezone,
+  })
+  let cardActions: TaskCardActions | undefined
+  return Object.assign(handler, {
+    shutdown: async () => {
+      scheduler.stop()
+      attachments.stopCleanup()
+      await workers.shutdown()
+      await scheduler.waitForIdle()
+      await toolRuntime.close()
+    },
+    attachTransport: async (transport: TaskTransport) => {
+      workers.setNotifier(new FeishuTaskNotifier(transport))
+      cardActions = new TaskCardActions(workers, transport, logger)
+      attachments.startCleanup()
+      const sendTargetText = transport.sendTargetText
+      await scheduler.start((chatId, text, target) => {
+        if (sendTargetText) {
+          return sendTargetText({ chatId, ...(target ?? {}) }, text)
+        }
+        return transport.sendText(chatId, text)
+      })
+    },
+    handleCardAction: async (data: unknown) => {
+      if (!cardActions) return {}
+      return cardActions.handle(data)
+    },
+    attachmentRoot: inboxRoot,
+    attachmentMaxBytes: DEFAULT_MAX_ATTACHMENT_BYTES,
+  })
 }
 
 export async function runChannel(
   credentials: FeishuCredentials,
-  handler: IncomingHandler,
+  handler: AsyncIncomingHandler,
   mode: BotMode,
   logger: ChannelLogger = console,
   channelFactory: ChannelFactory = createFeishuChannel,
@@ -94,6 +297,11 @@ export async function runChannel(
   const channel = channelFactory(credentials, handler, {
     logger,
     onTask: trackTask,
+    onCardAction: (data: unknown) => handler.handleCardAction?.(data) ?? {},
+    ...(handler.attachmentRoot ? { attachmentRoot: handler.attachmentRoot } : {}),
+    ...(handler.attachmentMaxBytes === undefined
+      ? {}
+      : { attachmentMaxBytes: handler.attachmentMaxBytes }),
   })
   let requestStop!: () => void
   let stopping = false
@@ -111,10 +319,51 @@ export async function runChannel(
   signals.on('SIGTERM', requestStop)
   try {
     await channel.start()
+    const sendTargetText = async (
+      target: TaskReplyTarget,
+      text: string,
+    ): Promise<void> => {
+      if (target.chatType === 'group' && target.sourceMessageId && channel.replyText) {
+        await channel.replyText(
+          target.sourceMessageId,
+          text,
+          Boolean(target.threadId),
+        )
+        return
+      }
+      await channel.sendText(target.chatId, text)
+    }
+    const transport: TaskTransport = {
+      sendText: (chatId, text) => channel.sendText(chatId, text),
+      sendTargetText,
+      sendTaskText: async (task, text) => {
+        await sendTargetText(task, text)
+      },
+    }
+    const sendCard = channel.sendCard
+    if (sendCard) transport.sendCard = (chatId, card) => sendCard(chatId, card)
+    const updateCard = channel.updateCard
+    if (updateCard) transport.updateCard = (messageId, card) => updateCard(messageId, card)
+    const replyCard = channel.replyCard
+    if (sendCard || replyCard) {
+      transport.sendTaskCard = async (task, card) => {
+        if (task.chatType === 'group' && task.sourceMessageId && replyCard) {
+          return replyCard(task.sourceMessageId, card, Boolean(task.threadId))
+        }
+        if (sendCard) return sendCard(task.chatId, card)
+        throw new Error('当前通道不支持任务卡片')
+      }
+    }
+    await handler.attachTransport?.(transport)
     logger.info(`MyLuLu 已启动（${mode === 'echo' ? '回声模式' : 'DSH 正式模式'}）`)
     await stopped
     while (inFlight.size > 0) {
       await Promise.allSettled([...inFlight])
+    }
+    try {
+      await handler.shutdown?.()
+    } catch {
+      logger.warn('停止 Worker 任务失败')
     }
     logger.info('MyLuLu 已停止')
   } finally {
@@ -140,14 +389,19 @@ async function main(): Promise<void> {
   try {
     const mode = parseMode(process.argv.slice(2))
     const credentials = loadFeishuCredentials(process.env, feishuCredentialFile(process.env))
+    const lock = new InstanceLock(path.join(resolveBotHome(process.env), 'mylulu.lock'))
+    await lock.acquire()
+    try {
+      if (mode === 'echo') {
+        await runChannel(credentials, createEchoHandler(), mode)
+        return
+      }
 
-    if (mode === 'echo') {
-      await runChannel(credentials, createEchoHandler(), mode)
-      return
+      const handler = await prepareDshHandler(loadDshSettings(process.env), console)
+      await runChannel(credentials, handler, mode)
+    } finally {
+      await lock.release()
     }
-
-    const handler = await prepareDshHandler(loadDshSettings(process.env), console)
-    await runChannel(credentials, handler, mode)
   } catch (error) {
     printStartupError(error)
     process.exitCode = 1

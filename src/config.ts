@@ -101,6 +101,11 @@ export interface DshSettings {
   profile: string
   command: string
   timeoutMs: number
+  workerWorktreeRoot: string
+  workerCommand: string
+  workerTimeoutMs: number
+  workerDshHome: string
+  workerDshProfile: string
 }
 
 export function parseMode(argv: string[]): BotMode {
@@ -137,11 +142,24 @@ export function loadDshSettings(
   env: NodeJS.ProcessEnv = process.env,
   homeDirectory: string = homedir(),
 ): DshSettings {
+  const workingDirectory = resolveBotHome(env, homeDirectory)
+  const configuredWorkerTimeout = Number(env.WORKER_TIMEOUT_MS)
   return {
     dshHome: path.join(homeDirectory, '.dsh', 'mylulu-bot'),
-    workingDirectory: resolveBotHome(env, homeDirectory),
+    workingDirectory,
     profile: 'mylulu-bot',
     command: 'dsh',
     timeoutMs: 120_000,
+    workerWorktreeRoot: expandHome(
+      env.WORKER_WORKTREE_ROOT?.trim() || path.join(workingDirectory, 'worktrees'),
+      homeDirectory,
+    ),
+    workerCommand: env.CODEX_COMMAND?.trim() || 'codex',
+    workerTimeoutMs:
+      Number.isFinite(configuredWorkerTimeout) && configuredWorkerTimeout > 0
+        ? Math.floor(configuredWorkerTimeout)
+        : 30 * 60_000,
+    workerDshHome: path.join(homeDirectory, '.dsh', 'mylulu-worker'),
+    workerDshProfile: 'mylulu-worker',
   }
 }

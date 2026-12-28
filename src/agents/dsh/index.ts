@@ -6,7 +6,16 @@ export interface DshAskResult {
   sessionId: string
 }
 
-export type Ask = (text: string, sessionId?: string) => Promise<DshAskResult>
+export interface DshAskCallOptions {
+  workingDirectory?: string
+  env?: NodeJS.ProcessEnv
+}
+
+export type Ask = (
+  text: string,
+  sessionId?: string,
+  callOptions?: DshAskCallOptions,
+) => Promise<DshAskResult>
 
 export type DshErrorKind =
   | 'timeout'
@@ -102,15 +111,28 @@ export function createDshAsk(options: DshAgentOptions): Ask {
     throw new RangeError('killGraceMs must be a non-negative finite number')
   }
 
-  return async (text, sessionId) => {
+  return async (text, sessionId, callOptions) => {
     const args = [...commandArgs, '--profile', profile, '--json']
     if (sessionId !== undefined) args.push('--session-id', sessionId)
     args.push('-')
+    const callWorkingDirectory = callOptions?.workingDirectory
+      ? path.resolve(callOptions.workingDirectory)
+      : workingDirectory
+    const env = childEnvironment(baseEnv, dshHome, profile)
+    for (const [key, value] of Object.entries(callOptions?.env ?? {})) {
+      if (value === undefined) continue
+      if (key.startsWith('DSH_') || key.startsWith('FEISHU_') || key.startsWith('LARK_')) {
+        continue
+      }
+      env[key] = value
+    }
+    env.DSH_HOME = dshHome
+    env.DSH_PROFILE = profile
 
     return await new Promise<DshAskResult>((resolve, reject) => {
       const child = spawn(command, args, {
-        cwd: workingDirectory,
-        env: childEnvironment(baseEnv, dshHome, profile),
+        cwd: callWorkingDirectory,
+        env,
         shell: false,
         stdio: 'pipe',
       })

@@ -1,0 +1,40 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>Label</key>
+  <string>{{LABEL}}</string>
+  <key>ProgramArguments</key>
+  <array>
+    <string>{{NODE_PATH}}</string>
+    <string>{{ENTRY_PATH}}</string>
+  </array>
+  <key>WorkingDirectory</key>
+  <string>{{PROJECT_ROOT}}</string>
+  <key>EnvironmentVariables</key>
+  <dict>
+    <key>ORCA_BACKGROUND_LAUNCH</key>
+    <string>1</string>
+    <key>BOT_HOME</key>
+    <string>{{BOT_HOME}}</string>
+    <key>HOME</key>
+    <string>{{HOME_DIRECTORY}}</string>
+    <key>PATH</key>
+    <string>{{PATH_ENV}}</string>
+  </dict>
+  <key>RunAtLoad</key>
+  <true/>
+  <key>KeepAlive</key>
+  <true/>
+  <key>ThrottleInterval</key>
+  <integer>{{THROTTLE_SECONDS}}</integer>
+  <key>ProcessType</key>
+  <string>Background</string>
+  <key>Umask</key>
+  <integer>{{UMASK}}</integer>
+  <key>StandardOutPath</key>
+  <string>{{STDOUT_PATH}}</string>
+  <key>StandardErrorPath</key>
+  <string>{{STDERR_PATH}}</string>
+</dict>
+</plist>

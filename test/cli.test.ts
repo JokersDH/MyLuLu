@@ -62,6 +62,11 @@ test('formal startup rejects a missing dedicated DSH profile', async () => {
       profile: 'mylulu-bot',
       command: 'dsh',
       timeoutMs: 1000,
+      workerWorktreeRoot: path.join(root, 'worktrees'),
+      workerCommand: 'codex',
+      workerTimeoutMs: 1800000,
+      workerDshHome: path.join(root, 'dsh-worker-home'),
+      workerDshProfile: 'mylulu-worker',
     }
     await assert.rejects(() => prepareDshHandler(settings), /专用 DSH profile/)
   } finally {
@@ -90,10 +95,83 @@ test('formal startup preserves a corrupt session file and refuses to start', asy
           profile: 'mylulu-bot',
           command: 'dsh',
           timeoutMs: 1000,
+          workerWorktreeRoot: path.join(root, 'worktrees'),
+          workerCommand: 'codex',
+          workerTimeoutMs: 1800000,
+          workerDshHome: path.join(root, 'dsh-worker-home'),
+          workerDshProfile: 'mylulu-worker',
         }),
       /sessions\.json/,
     )
     assert.equal(await readFile(sessionsFile, 'utf8'), '{"broken"')
+  } finally {
+    await rm(root, { recursive: true, force: true })
+  }
+})
+
+test('prepareDshHandler wires schedule commands through attachTransport and shuts down cleanly', async () => {
+  const root = await mkdtemp(path.join(os.tmpdir(), 'mylulu-cli-'))
+  try {
+    const dshHome = path.join(root, 'dsh-home')
+    const profile = path.join(dshHome, 'profiles', 'mylulu-bot')
+    const botHome = path.join(root, 'bot-home')
+    await mkdir(profile, { recursive: true })
+    await mkdir(botHome, { recursive: true })
+    await writeFile(path.join(profile, 'package.json'), '{}', 'utf8')
+    await writeFile(path.join(profile, 'cordis.patch.yml'), '[]\n', 'utf8')
+
+    const handler = await prepareDshHandler(
+      {
+        dshHome,
+        workingDirectory: botHome,
+        profile: 'mylulu-bot',
+        command: 'dsh',
+        timeoutMs: 1000,
+        workerWorktreeRoot: path.join(root, 'worktrees'),
+        workerCommand: 'codex',
+        workerTimeoutMs: 1800000,
+        workerDshHome: path.join(root, 'dsh-worker-home'),
+        workerDshProfile: 'mylulu-worker',
+      },
+      { info: () => {}, warn: () => {}, error: () => {} },
+    )
+    const sent: Array<[string, string]> = []
+    const sendText = async (chatId: string, text: string): Promise<void> => {
+      sent.push([chatId, text])
+    }
+    try {
+      await handler.attachTransport?.({
+        sendText,
+        sendTargetText: async (target, text) => {
+          sent.push([target.chatId, text])
+        },
+      })
+      await handler(
+        {
+          chatId: 'oc_schedule_integration',
+          messageId: 'om_schedule_integration',
+          text: '/schedule daily 09:00 :: 集成定时',
+        },
+        sendText,
+      )
+      assert.match(sent.at(-1)?.[1] ?? '', /定时计划已创建/)
+      const stored = JSON.parse(
+        await readFile(path.join(botHome, 'schedules.json'), 'utf8'),
+      ) as Array<{ instruction: string }>
+      assert.equal(stored[0]?.instruction, '集成定时')
+
+      await handler(
+        {
+          chatId: 'oc_schedule_integration',
+          messageId: 'om_schedules_list',
+          text: '/schedules',
+        },
+        sendText,
+      )
+      assert.match(sent.at(-1)?.[1] ?? '', /集成定时/)
+    } finally {
+      await handler.shutdown?.()
+    }
   } finally {
     await rm(root, { recursive: true, force: true })
   }
