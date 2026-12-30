@@ -18,6 +18,7 @@ export interface Incoming {
   attachments?: StoredAttachment[]
   chatType?: 'group'
   threadId?: string
+  senderId?: string
 }
 
 export type SendText = (chatId: string, text: string) => Promise<void>
@@ -280,6 +281,9 @@ export function parseMessageEvent(
     chatId: message.chat_id,
     messageId: message.message_id,
     text: '',
+  }
+  if (isRecord(sender.sender_id) && typeof sender.sender_id.open_id === 'string') {
+    base.senderId = sender.sender_id.open_id
   }
   if (isGroup) {
     base.chatType = 'group'

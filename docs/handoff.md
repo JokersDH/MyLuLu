@@ -1,10 +1,16 @@
 # MyLuLu 执行交接
 
+**独立验收意见**　C1-C5 的结构化 Computer、Ticket、Outbox 实现已通过 298/298 离线测试和临时目录验证。详见 review-c1-c5.md。当前主要缺口是 ComputerBackend 还不是实际运行 mylulu-computer DSH Session 的 DshComputerBackend。下一阶段应优先补齐真正的 DSH Computer Executor 和 follow-up Session。
+
+**当前执行入口**　[Computer Executor 与 Ticket 实施计划](execution-plan-ticket-computer.md) 的 **C1–C5** 以及按 [C1–C5 验收意见](review-c1-c5.md) 补齐的 **DshComputerBackend** 已完成实现、离线回归、真实本机 DSH Computer 多步任务/同 Session 续跑验证和正式服务单实例重载；当前自动化测试 **308/308** 通过。C1 的 computer-ops 快速路径保留，新增真正由 `~/.dsh/mylulu-computer` 的 `mylulu-computer` DSH Session 自主执行的 computer-dsh；C2 Ticket/Assignment、C3 统一 Outbox、C4 后续消息/订阅、C5 可选团队 Source 接口保留并适配。真实飞书中的 Computer ops/DSH、继续任务、停止任务、结果查询、卡片/通知与 Outbox 故障场景仍待本人真机验收。
+
+**会话收敛修复**　Coordinator 普通聊天继续按 `$BOT_HOME/sessions.json` 的 chat/thread 映射复用同一个 DSH Session，只有 `/new` 或明确新对话成功后才创建下一 Session。自然语言副作用语义复核已迁移到独立 `~/.dsh/mylulu-reviewer` / `mylulu-reviewer`，不会继续污染 Coordinator 的会话列表。当前 Coordinator DSH 目录中的旧条目是历史测试/旧复核留下的记录，本轮不自动删除；新生产复核会出现在独立 reviewer Home。
+
 **任务列表修复与试用**　见 [LuLu 飞书试用指南](lulu-user-guide.md)。修复前重新列出 A、B、C 后“最后一个”会误停 B，命令与自然语言的展示顺序相反。现在两种入口展示最近 10 项，按创建时间升序编号，刷新时同步更新候选，超范围序号不执行。等待选择时保留原候选，卡片绑定任务 ID。
 
 新增 `test/n2-disambiguation.test.ts` 两项回归，修复前均失败，修复后全量 241/241 通过。使用真实 DSH 语义复核器和模拟 Worker 重放，最新列表与缓存均为 A、B、C，仅停止 C。无在途任务时已重新加载 launchd 服务，服务与锁 PID 均为 11935，日志显示飞书长连接就绪。尚未从真实飞书发送本次试用消息。
 
-**当前执行入口**　[飞书自然语言交互实施文档](execution-plan-natural-language.md) 的 N1–N5 以及第二轮独立验收修复 **P0–P2** 已完成实现、离线回归、真实 DSH 连续对话/负例/同义表达、真实 DSH/Codex Worker 和真实定时触发验证；原有命令和按钮保留。当前离线测试 **241/241** 通过；真实飞书连续流程仍待本人验收。
+**上一阶段执行入口**　[飞书自然语言交互实施文档](execution-plan-natural-language.md) 的 N1–N5 以及第二轮独立验收修复 **P0–P2** 已完成实现、离线回归、真实 DSH 连续对话/负例/同义表达、真实 DSH/Codex Worker 和真实定时触发验证；原有命令和按钮保留。该阶段结束时离线测试 241/241 通过；C1–C5 保留其全部回归，当前总计 **298/298**。真实飞书连续流程仍待本人验收。
 
 **上轮执行记录**　[E8 至 E11 收尾修复与联合验收](execution-plan-e8-e11-fixes.md) 的 R1–R5 已提交离线回归结果，原用例 **204/204** 通过；N1–N5 后为 **224/224**。第二轮独立验收修复后当前 **241/241**。上轮真实本机 DSH/Codex CLI 与发布服务状态见下方历史表，需本人操作的飞书真机项仍待验收。
 
@@ -12,7 +18,139 @@
 
 **MVP（v0.1/v0.2）已于 2026-12-27 通过真实飞书与真实 DSH 验收；P3/P4 和后续 P5–P9（执行文档 E1–E7）代码路径已落地，E8–E11、R1–R5、N1–N5 与第二轮 P0–P2 当前的自动化测试为 241/241 通过。** 真实 Codex、真实 DSH Worker、真实 DSH 定时计划、真实本机 DSH 语义探针和 launchd 服务已验证；飞书端 `/task`、新通知/卡片、附件、群聊 @/线程及 N1–N5/第二轮连续自然语言流程仍需本人在线验收。不要求重做已完成项；任务变动后同步更新本段与下表。
 
-**当前运行状态：** 已安装并加载 launchd 用户服务 `com.jokersdh.mylulu`（`~/Library/LaunchAgents/com.jokersdh.mylulu.plist`），服务运行一个正式模式进程并持有 `~/.mylulu/mylulu.lock`；日志在 `~/.mylulu/logs/service.stdout.log` / `service.stderr.log`。不要再启动第二个 `npm start` 或回声进程。重启用 `npm run service:install`（先 bootout 旧服务再 bootstrap 新服务）；停止用 `npm run service:uninstall` 或 `launchctl bootout gui/<uid>/com.jokersdh.mylulu`。若运行实例尚未加载最新构建，先 `npm run build`，再执行 `npm run service:install`。
+**当前运行状态：** 已安装并加载 launchd 用户服务 `com.jokersdh.mylulu`（`~/Library/LaunchAgents/com.jokersdh.mylulu.plist`），服务运行一个正式模式进程并持有 `~/.mylulu/mylulu.lock`；**当前 PID 83905**，锁 PID 83905，精确匹配只有一个正式 Node listener（`dist/src/index.js`），stdout 显示“MyLuLu 已启动（DSH 正式模式）”“飞书长连接已就绪”，`service.stderr.log` 为空。日志在 `~/.mylulu/logs/service.stdout.log` / `service.stderr.log`。不要再启动第二个 `npm start` 或回声进程。重启用 `npm run service:install`（先 bootout 旧服务再 bootstrap 新服务）；停止用 `npm run service:uninstall` 或 `launchctl bootout gui/<uid>/com.jokersdh.mylulu`。若运行实例尚未加载最新构建，先 `npm run build`，再执行 `npm run service:install`。
+
+## C1–C5 实施记录（2026-12-30）
+
+本轮按 [Computer Executor 与 Ticket 实施计划](execution-plan-ticket-computer.md) 连续完成 C1–C5；没有重做已完成功能，保留全部既有未提交修改和未跟踪文件，未修改 Orca 或既有 `desktop`/`acp`/`headless`/`dsh-tui`/`mylulu-bot`/`mylulu-worker` profiles，未自动提交/推送。
+
+### C1 Computer Executor
+
+- 新增 `src/workers/computer.ts`、`src/tickets/*` 等；`WorkerSpec`/`WorkerTask` 扩展 `backend='computer'`、`accessMode='workspace'|'computer'`、`workDirectory`、`operations`、`executionInstruction`。`loadComputerSettings` 在 `src/config.ts` 解析 `COMPUTER_ACCESS_MODE`（默认 `enabled`，可设 `disabled`）、`COMPUTER_WORKING_ROOT`（默认用户 home）、`COMPUTER_COMMAND_TIMEOUT_MS`（默认 10 分钟）、独立 `DSH_HOME=~/.dsh/mylulu-computer` 和 `mylulu-computer` profile；原 `loadDshSettings` 行为保持不变以兼容既有回归。
+- Computer 路径支持非 Git 目录、Desktop/Documents/Downloads 等相对名（按 `COMPUTER_WORKING_ROOT`）、带空格路径、绝对路径和 `~/` 路径；真实路径解析、存在/可读/目录校验；相对 `..` 穿越和符号链接逃逸被拒绝；明确绝对路径按用户授权允许在默认解析根之外（macOS `/var` 与 `/private/var` 别名按 realpath 归一）。操作路径限制在 Ticket 的 `workDirectory` 内。
+- 结构化操作：`list`、`read`、`write`（覆盖/追加）、`command`（可执行文件 + `args`，`shell:false`）；禁止 `sh/bash/zsh/env/xargs` 等 shell 解释器与 shell 运算符拼接，Coordinator 没有自由 shell 工具。复用 `WorkerProcess` 进程组，停止/超时 SIGTERM→SIGKILL 回收；任务记录真实 `workDirectory`、`mandate.scope=computer:<dir>`、来源消息、Ticket/Assignment，结果与 Report 写入修改摘要、changedPaths、命令退出码/输出。
+- 新增独立 profile 目录 `~/.dsh/mylulu-computer/profiles/mylulu-computer`（package.json、cordis.patch.yml、cordis.yml、pnpm-workspace.yaml，权限 600/目录 700），不改既有 profile；Computer 子进程环境注入独立 `DSH_HOME`/`DSH_PROFILE`，以当前 macOS 用户运行，不提升 root。
+- **macOS 完全磁盘访问权限说明**：访问 Desktop/Documents/Downloads 时，在“系统设置 → 隐私与安全性 → 完全磁盘访问权限”授权实际运行的 Node（`/Users/hh/.nvm/versions/node/v24.21.0/bin/node`）、DSH（`/opt/homebrew/bin/dsh`）、Codex（`/Users/hh/.nvm/versions/node/v24.21.0/bin/codex`），授权后重启服务。root 不是默认方案。本轮未验证 TCC 授权目录和登录后自启。
+- 真实 Computer 验证（临时目录，含 Desktop 风格与空格）：列表目录、创建 `computer-ok.txt` 写入 `COMPUTER_OK`、读取内容、追加 `UPDATED` 修改、运行 `node -e console.log("LOCAL_CMD_OK")`、启动长命令后停止任务；全部通过，`workDirectory` 记录真实路径，停止后 `lastReport.state='dropped'`、进程退出；主项目 `git status --porcelain` 与 Bot Home 关键状态文件前后一致。
+- 真实 DSH 自然语言 Computer 探针（临时 DSH_HOME 复制 `mylulu-bot` profile、临时 Bot Home/目录、真实 Coordinator+复核器）：`列出 <目录> 下的目录，只读` → Computer completed，列出 `app.log`/`seed.txt`，未修改；`在 <目录> 中创建 computer-real.txt 写入 COMPUTER_OK，然后读取` → completed，文件真实存在且内容为 `COMPUTER_OK`；`继续刚才的任务，并补充检查日志` → 同一 Ticket 第 2 个 Assignment completed，读取 `app.log` 输出 `LOG_LINE_OK`；随后任务已完成，“停掉刚才的任务”模型正确说明没有运行中任务（真实停止进程由直接 Computer 验证脚本覆盖）。
+
+### C2 Ticket / Assignment
+
+- 新增 `src/tickets/types.ts`、`views.ts`、`store.ts`、`router.ts`、`index.ts`。`Ticket`、`Assignment`、`Mandate`、`WorkerReport`、`TicketStatus`（queued/running/waiting/blocked/completed/failed/stopped/needs-review）与订阅/后续消息字段落地；`TicketStore`/`TaskStore` 继续使用 `$BOT_HOME/tasks.json`，读取旧任务时补 `ticketId/source/accessMode/workDirectory/mandate/updatedAt` 等默认字段；损坏文件仍拒绝覆盖。
+- `WorkerDispatcher` 创建 Ticket 和首个 Assignment；同一 Ticket 同时仅一个运行中 Assignment；`retryTicket` 无活动 Assignment 时创建新 Assignment、保留历史 Report、支持显式后端切换；运行中重试/切换被拒绝。`waiting`/`blocked` 的 `WorkerResult.report` 会结束当前 Assignment、保留订阅并记录结构化 Report；后续消息可恢复为同一 Ticket 的新 Assignment。重启将 running/starting/queued/waiting 标为 `needs-review`、结束 Assignment、追加 blocked Report、关闭订阅且不重跑。
+- 原 `/task`、`/status`、`/stop`、`/result` 和卡片继续使用同一 Ticket 状态；Computer 结果/卡片文本显示工作目录和 Computer 模式；`queued/waiting/blocked` 卡片提供停止按钮；原 241 项测试全部保留。
+- 真实 DSH/Codex Workspace Worker 临时仓库回归均 `completed`，baseCommit 正确，worktree 标记 `DSH_WORKER_OK`/`CODEX_WORKER_OK`，主仓库 `git status --porcelain` 为空；真实 Computer Ticket 字段/Report 核对通过。`test/c2-tickets.test.ts` 6 项覆盖旧数据兼容、三后端统一接口、单运行/重试/切换、重启、失败/停止 Report、等待恢复。
+
+### C3 统一 Outbox
+
+- 新增 `src/runtime/outbox.ts`（持久化 JSON、稳定消息 ID/key、错误分类与退避重试、断线保留、`channel-gone`、终态/计划幂等、卡片更新/创建失败文本回退、重启恢复、并发 drain 串行化）。`runChannel` 为正式 Bot 创建 `$BOT_HOME/outbox.json`，普通回复走 `reply:<messageId>:<seq>` 稳定键，任务通知使用 `createOutboxTaskNotifier`，计划回执携带 scheduleId/trigger 使用 `schedule:<id>:receipt:<trigger>`，卡片创建/更新/回退通过 `createOutboxTransport`/Outbox 完成；`TaskNotifier`/`FeishuTaskNotifier` 兼容保留。
+- 投递失败只改变 Outbox 记录，不重跑 Worker、不覆盖结果；pending 在重启后继续处理；`channel-gone` 不再无限重试；同一 Ticket 同终态只通知一次，progress 与 final、普通回复与任务通知互不覆盖。
+- 离线：`test/c3-outbox.test.ts` 20 项（原子/权限/损坏、稳定 ID/跨重载、退避恢复、断线顺序、10 类 channel-gone、并发终态、进度/终态区分、卡片回退、重启、损坏/写失败、Worker 不重跑、TaskTransport/Notifier 适配）与 `test/c3-outbox-integration.test.ts` 1 项（`runChannel` 普通回复经 Outbox；发送失败 pending 落盘，重启后恢复成功只投递一次）全部通过。真实飞书断线/卡片故障/Thread 消失仍待本人真机验证。
+
+### C4 Ticket 后续消息与订阅
+
+- `src/tickets/router.ts` 在 Coordinator 之前路由明确后续/补充/显式 Ticket 目标；按当前 chat/thread 的 Ticket、显式 ID、会话最近引用、唯一活动 Ticket 解析；多个活动 Ticket 无明确目标时按创建顺序列候选并保存 `pendingAction.action='ticket_followup'`，回复“第二个”等裸选择继续；不向多个 Ticket 广播。
+- 运行中补充需求：Executor 支持 `sendFollowUp` 时直接投递当前 Assignment；不支持交互的实现持久化排队，当前 Assignment 完成后在同一 Ticket 创建新 Assignment 继续处理（不发送中间终态通知）。等待/阻塞 Ticket 后续消息恢复为新 Assignment。相关 Thread 只作上下文（询问结果、说“继续刚才那个项目”、仅提 ID）不会获得执行权限，仍交 Coordinator。
+- `/new` 清会话引用/候选但不停止 Ticket；之后模糊“继续刚才的任务”必须澄清；已停止 Ticket 不被普通聊天唤醒；已完成/失败/needs-review Ticket 只有明确“继续”才在无活动 Assignment 时新建 Assignment；显式“换成 Codex/DSH/Computer”在运行中被拒绝并说明，在结束后创建指定后端的新 Assignment。多 Ticket、多群线程按 chat+thread 严格隔离；重启保留 Ticket 订阅字段和状态并转 needs-review。
+- `test/c4-ticket-followup.test.ts` 9 项覆盖运行中直投、非交互排队续跑、多 Ticket 消歧、多线程隔离、`/new` 不停 Ticket 且后续澄清、停止只作用目标且不复活、结束后普通消息交 Coordinator/显式继续新建 Assignment、仅上下文不授权、后端切换不替换运行中 Assignment。真实 DSH 自然语言“继续刚才的任务，并补充检查日志”已触发 Computer 新 Assignment 并完成日志读取。
+
+### C5 可选团队 Source
+
+- 新增 `src/sources/types.ts`、`policy.ts`、`feishu.ts`、`index.ts`：Source/Trigger/Thread/SourcePolicy/AdmissionDecision/SourceRegistry；Feishu 个人 Source 适配（含持久化剥离 raw/凭证、提及/附件/空内容）；allowedSenders、allowedChatIds/chatScope、mentionOnly、observe/auto/off、teamAutoAccept 数据结构与纯策略；未配置 owner 时 fail-closed；团队自动接单默认关闭，只有显式团队 Source + owner + 白名单/chat scope + teamAutoAccept 才可能 auto，否则 observe/ignore。
+- 当前个人 Feishu 处理链保持原有行为，不启用团队监听/复杂审批/跨平台身份映射/GitHub/Orca；`test/c5-sources.test.ts` 12 项全部通过。真实团队 Source 未启用、待未来阶段。
+
+### C1–C5 验证与部署汇总
+
+| 验证层 | 实际结果 |
+| --- | --- |
+| 离线测试 | `npm run build` 通过；`npm test` **298/298** 通过（基线 241 + C1 9 + C2 6 + C3 20 + C3 集成 1 + C4 9 + C5 12）；`git diff --check` 通过 |
+| 本机真实 CLI | `dsh 0.4.0-rc.1`；独立 `mylulu-computer` profile 真实无害提示返回 `COMPUTER_PROFILE_OK`；Coordinator 真实 DSH 自然语言探针完成 Computer 列表/创建/读取/继续检查日志；真实 DSH/Codex Workspace Worker 与真实 DSH 定时计划回归通过 |
+| Computer Executor 真实测试 | 仅安全临时目录：列表、创建、读取、追加修改、无害本地命令、停止任务全部通过；记录实际 cwd/修改摘要/命令结果；停止回收进程；主项目 git status 与 Bot Home 关键状态文件前后一致；未触碰真实 Desktop/用户文件 |
+| 真实飞书验收 | **待本人真机验收**：Desktop 目录列举、临时目录创建/读取/修改、继续刚才的任务、停止刚才的任务、查询结果；普通回复/任务通知/计划回执 Outbox 断线重试、卡片失败回退、Thread 消失 `channel-gone`；真实卡片按钮/附件/群聊 @ |
+| 尚未验证的 macOS 场景 | 完全磁盘访问权限（TCC）实际授权 Desktop/Documents/Downloads；退出后重新登录 launchd 自启；真实飞书长连接断线/重连期间的 Outbox 与重试 |
+
+**正式服务部署（C1–C5 历史）**：当时部署前检查正式 `~/.mylulu`：`tasks.json`、`schedules.json`、`outbox.json` 均不存在（无在途任务/计划/待投递消息），旧 PID 11935。随后执行 `export ORCA_BACKGROUND_LAUNCH=1 && npm run build && npm run service:install` 单实例重载。当时 `com.jokersdh.mylulu` 状态 `running`，PID **48263**（后续补齐 DSH Computer 后已重载为 PID **83905**，当前状态见顶部），`~/.mylulu/mylulu.lock` 当时为 48263；精确匹配只有一个正式 Node listener（`dist/src/index.js`）；stdout 显示“MyLuLu 已启动（DSH 正式模式）”“飞书长连接已就绪”，`service.stderr.log` 为空。恢复方式：先 `npm run service:status`，必要时 `npm run service:uninstall` 后 `npm run build && npm run service:install`，不得同时启动第二个监听器或 `npm start`。
+
+**C1–C5 真实飞书验收步骤（待本人操作）**：
+1. 私聊：“列出 Desktop 下的目录，只读，不修改文件。”确认回复列出真实目录且无文件改动。
+2. 在临时目录：“在 <临时目录> 中创建一个文本文件，写入 COMPUTER_OK，然后读取并汇报内容。”确认文件真实存在、内容正确、任务记录工作目录为真实路径。
+3. “修改刚才那个文件，追加 UPDATED。”确认文件内容变化；再“停掉刚才的任务”如任务仍在运行，确认只停止目标 Ticket、进程被终止。
+4. “继续刚才的任务，并补充检查日志。”确认绑定原 Ticket（同 ID、新 Assignment）并读取日志；再“把结果发给我”确认来自真实结果。
+5. 验证 `/status`、`/result`、卡片按钮/更新与最终通知不重复；`/new` 后“继续刚才的任务”应先澄清且不停止任务；重启服务后确认 Ticket 状态/订阅恢复规则（运行中转 needs-review，不自动重跑）。
+6. 可选：制造发送失败/断线，确认 Outbox 保留并在恢复后只投递一次；群 Thread 卡片/通知不串线。未取得真实飞书回执前均标记“待真机验收”，不宣称真机通过。
+
+**C1–C5 工作区与文档**：修改/新增文件以 `git status --short --branch` 为准；保留原有未提交修改和 `docs/execution-plan-ticket-computer.md`；新增 `src/workers/computer.ts`、`src/tickets/`、`src/runtime/outbox.ts`、`src/sources/`、C1–C5 测试；更新 `README.md`、`docs/architecture.md`、`docs/backlog.md`、`docs/handoff.md`。未复制 dsh-superagent 源码，未修改 Orca，未自动合并/推送/删除用户工作目录。
+
+## DSH Computer Executor 补齐（review-c1-c5，2026-12-30）
+
+根据 [C1–C5 验收意见](review-c1-c5.md)，本轮不再堆叠固定 Computer operations，而是新增真正的 `DshComputerBackend`；`ComputerBackend` 保留为低风险 computer-ops 快速路径。未修改 Orca、既有 `desktop`/`acp`/`headless`/`dsh-tui`/`mylulu-bot`/`mylulu-worker` profiles。
+
+### 失败测试先行的证据
+
+- 先新增假 dsh 可执行文件 `test/fixtures/fake-dsh-computer.ts` 与 `test/dsh-computer.test.ts`（10 项），随后首次 `npm run build` 失败：`src/workers/dsh-computer.ts` 尚不存在，`WorkerTask.computerMode`、`WorkerRequest.computerMode`、`WorkerBackendName='computer-dsh'`、`TicketExecutor='computer-dsh'` 等类型缺失。实现后 10/10 通过，全量 **308/308**。
+
+### 实现结构
+
+- **`src/workers/dsh-computer.ts`**：新增 `DshComputerBackend`（`name='computer-dsh'`）。
+  - 真正启动 `dsh --profile mylulu-computer --json -`；首次会话不带 `--session-id`，后续轮次带 `--session-id <同一 Session ID>`。子进程 `cwd` 固定为 Ticket `workDirectory` 的真实路径，环境注入独立 `DSH_HOME=~/.dsh/mylulu-computer` 与 `DSH_PROFILE=mylulu-computer`；`sanitizedWorkerEnv` 移除 `FEISHU_*`/`LARK_*`/宿主 DSH 会话变量。
+  - 解析真实 DSH `--json` 事件流：`session`（sessionId/cwd）、`text`、`tool_call`/`tool_result`（提取 write/edit/apply_patch 的 changedPaths，记录 ask_user_question）、`final`、`error`、`status`；严格校验 session/final 一致性、协议错误、非零退出和错误事件，错误信息安全化，不把原始 stderr/错误正文写入 Ticket/Report。
+  - Report 映射：`final.reason.kind='completed'` → ready；`blocked` → blocked（即使 DSH 退出码为 1）；`aborted`/用户停止 → dropped；`error`/`max-tokens`/`interrupted`/`forked`/非零退出/协议错误 → failed。`ask_user_question` 无回答（headless 无 answerer）或最终文本 `MYLULU_REPORT {"state":"waiting","question":...}` → waiting；`MYLULU_REPORT {"state":"blocked",...}` 等 marker 可显式给出 waiting/blocked/ready/failed/dropped，并从用户可见结果中剥离。运行时会话启用 `reportGuidance: true` 在用户任务后附加简短报告约定；程序化测试/假 dsh 默认不加，保证 stdin 可精确断言。
+  - 每个 Ticket 独立 DSH Session；Session ID 通过 `WorkerSpec.onSessionId` 回调在 `session` 事件到达时写入当前 Assignment/Ticket 并持久化，也在最终 `WorkerResult.workerSessionId` 返回。
+  - 支持同一运行中 Assignment 的 follow-up：`WorkerHandle.sendFollowUp` 将补充消息入队，当前 DSH 轮次结束后在同一个 `DshComputerBackend` handle/同一 DSH Session 中启动下一轮（`--session-id`），最后合并 changedPaths 并返回最后结果；不需要中间新 Assignment。Assignment 结束后由 Dispatcher 新 Assignment 经 `task.workerSessionId` 恢复同一 Session。
+  - 停止/超时复用 `WorkerProcess` 进程组 SIGTERM→SIGKILL；处理父/子进程组回收、`stopRequested`、`isDone` 与关闭时的队列丢弃；启动错误/不存在的 workDirectory/不可访问目标安全失败；不修改用户目录范围外的内容。
+- **`src/workers/computer-mode.ts`**：`isComputerBackendName`、`isComplexComputerInstruction`、`chooseComputerMode`。选择规则：显式 `computerMode`/`backend=computer-dsh` 优先；显式结构化 `operations` → computer-ops；复杂自然语言（检查项目/日志、运行测试、条件分支、修复/验证、多行或较长任务）→ computer-dsh；简单自然语言无 operations → ops fallback；不可用后端时自动 fallback（显式强制模式缺失则报错）。
+- **`src/workers/dispatcher.ts`**：
+  - `start` 接受 `computerMode=auto|ops|dsh` 与 `backend=computer-dsh`（`backend=computer` 继续兼容），自动选择实际 executor；Task/Assignment 记录 `backend='computer'|'computer-dsh'` 与 `computerMode='ops'|'dsh'`；workspace 模式保持原 worktree 逻辑。
+  - `run` 传递 `computerMode`/`workerSessionId`/`onSessionId`；处理 `WorkerResult.report` 的 waiting/blocked/failed/dropped；Assignment 从 `session` 事件起即持久化 Session ID；保持原有 `needs-review`、停止、超时、通知/Outbox 逻辑。
+  - `retryTicket`：同一 DSH Computer Ticket 重试/继续时保留 `workerSessionId`，新 Assignment 继承 `sessionId`；结束后明确继续发送补充消息（同 Session 已有上下文）；从 ops 升级到 DSH 或从其他 executor 切换时清理不兼容旧 Session，使用包含原任务+补充要求的完整新会话指令；同 Session 运行中 follow-up 由 `followUp` 等待 `handleReady` 后直投，关闭前若 handle 已完成则按 ended/Ticket 规则处理；`sendFollowUp` 不支持时保留排队续跑逻辑。
+  - `stop`/超时：进程组回收；`onSessionId` 回调保存的 Session ID 在停止后仍留在 Assignment/Ticket。
+- **Coordinator 接入**：`src/tools/runtime.ts` 与 `src/runtime/operations.ts` 不再自动把自然语言任务强行转成固定 operations；只把模型显式提供的 operations 作为 computer-ops，复杂任务省略 operations 由 Dispatcher 自动选 DSH；新增 `computerMode` 参数/校验；`worker_start` 工具 schema/说明更新，支持 `computer-dsh` 与 `computerMode=auto/ops/dsh`，提醒模型多步自主任务不要传 operations。`intent-reviewer.ts` 保留 Computer 授权边界。`src/index.ts` 在正式 handler 注册 `DshComputerBackend`（使用 `loadComputerSettings` 的 `dshHome`/`profile`/`workingRoot`，`reportGuidance: true`），旧 `ComputerBackend` 仍在 backends 列表。`worker-format.ts` 识别 computer-dsh 并显示模式/工作目录；`bot.ts` `/task --backend=computer-dsh` 兼容。
+- **存储兼容**：`src/workers/store.ts` 接受 `computer-dsh`、`computerMode`，旧 `backend=computer` 任务默认 `computerMode='ops'`；`src/tickets/types.ts`/`views.ts` 扩展 Ticket executor/computerMode；旧 `tasks.json` 全部可读；原有 `/task`、`/status`、`/stop`、`/result`、卡片、Workspace Codex/DSH、Outbox、Source 回归保持。
+
+### 离线测试结果
+
+- `npm run build`：通过。
+- `npm test`：**308/308** 通过（原 298 项全部保留 + `test/dsh-computer.test.ts` 10 项）。
+- 新增测试覆盖：
+  1. 假 dsh 验证 `--profile mylulu-computer --json -`、独立 `DSH_HOME`/`DSH_PROFILE`、Ticket cwd、stdin、独立 Session、changedPaths/ready Report；简单结构化 ops 仍走 `ComputerBackend`，复杂任务/显式模式自动选择；显式 `computerMode=ops|dsh` 生效。
+  2. 运行中 Assignment follow-up：同一 handle/同一 Assignment 内第二次 dsh 调用带同一 `--session-id`、stdin 为后续消息，最终结果来自第二轮。
+  3. 已结束 Ticket 经 `TicketSubscriptionRouter` 明确继续：新 Assignment 恢复同一 Session ID，重启后 TaskStore 仍保存 `computer-dsh`/`dsh`/Session ID/工作目录。
+  4. `ask_user_question` 映射 waiting Report（question 保留、Assignment 结束、订阅保留），follow-up 恢复同一 Session；`MYLULU_REPORT` marker mapping 剥离 marker。
+  5. DSH `blocked` 终止原因（退出码 1）映射 blocked Report 并保留 Session，follow-up 同 Session 解除阻塞；error event/final error 安全映射 failed Report，不泄露 raw error，保留 workDirectory。
+  6. 停止 DSH Computer Ticket 回收父/子进程组并记录 dropped；超时回收忽略 SIGTERM 的进程组并记录 failed；重启运行中 Ticket → needs-review 且 dsh 启动数 0。
+- `git diff --check`：通过（见最终检查）。
+- 既有 C1 ops 快速路径、C2 Ticket、C4 多 Ticket/线程隔离、C3 Outbox、C5 Source 与 Workspace DSH/Codex Worker 测试全部保持通过；未修改既有 298 项断言（仅新增测试/实现）。
+
+### 真实本机 DSH Computer 验证（2026-12-30，临时目录）
+
+- 环境：真实 `dsh 0.4.0-rc.1`，真实 profile `~/.dsh/mylulu-computer/profiles/mylulu-computer`，`DSH_HOME=~/.dsh/mylulu-computer`，真实 `DshComputerBackend` + `WorkerDispatcher`；临时 Bot Home/临时 workDirectory（`.../Desktop/DSH COMPUTER REAL`，非 Git）、临时 `check.cjs` 与 `app.log`；未修改 `mylulu-bot`/`mylulu-worker`/desktop/acp/headless profiles。
+- 连续多步任务（单条自然语言，无固定 operations）：
+  1. 列出临时目录（只读）；2. 创建 `computer-dsh-ok.txt` 写入 `COMPUTER_DSH_OK`；3. 读取文件；4. 运行 `node check.cjs` 输出 `DSH_COMPUTER_TEST_PASS`；5. 如果测试通过创建 `summary.txt` 写入 `TEST_PASSED`；6. 汇报结果。
+- 结果：Ticket/Assignment 自动选择 `backend='computer-dsh'`、`computerMode='dsh'`，`status=completed`，`report.state='ready'`，`changedPaths=['computer-dsh-ok.txt','summary.txt']`；两个文件真实落在临时目录且内容分别为 `COMPUTER_DSH_OK` / `TEST_PASSED`；`app.log` 未被修改；无 worktree；`firstSessionId='session-d9c5e899-abe0-48ed-b601-30a3c8bb8356'`，Assignment.sessionId 与 Ticket.workerSessionId 一致；`~/.dsh/mylulu-computer/sessions` 仅新增 1 个与该 ID 对应的 Session 目录；结果文本包含实际测试输出 `DSH_COMPUTER_TEST_PASS`。
+- 同 Session follow-up：通过 `TicketSubscriptionRouter` 说“继续刚才的任务：再次读取两个文件、运行 node check.cjs、确认测试通过，不修改文件”；路由返回 `action='continue'`，创建第 2 个 Assignment（同一 Ticket），`assignments[1].sessionId` 与 `workerSessionId` 仍为 `session-d9c5e899-abe0-48ed-b601-30a3c8bb8356`，DSH Session 目录总数不增加（证明恢复原 Session 而非新建）；第二轮结果包含 `DSH_COMPUTER_TEST_PASS`，两文件内容未变，`assignments=2`、`status=completed`、`lastReport.state='ready'`。
+- 边界：主项目 `git status --porcelain=v1` 前后一致；正式 Bot Home `tasks.json`/`schedules.json`/`outbox.json`/`contexts.json`/`projects.json` 状态文件前后一致（本次临时 Bot Home 不触碰正式 Bot Home）；未创建 worktree；临时目录验证后清理。真实飞书本轮未发送消息。
+- 说明：停止/超时/进程组回收由假 dsh 的可控进程组测试验证；真实 DSH 多步会话中未单独触发用户停止（避免对真实模型任务注入额外延迟/权限场景）；真实飞书停止任务仍由本人验收。
+
+### 正式服务部署
+
+- 部署前检查正式 `~/.mylulu`：`tasks.json`、`schedules.json`、`outbox.json` 均不存在（无在途任务/计划/待投递消息），旧服务 PID 48263。
+- 执行 `export ORCA_BACKGROUND_LAUNCH=1 && npm run build && npm run service:install` 单实例重载，加载含 `DshComputerBackend` 的最新构建。
+- 当前 `com.jokersdh.mylulu`：`running`，PID **83905**，`~/.mylulu/mylulu.lock` 为 83905；精确匹配只有一个正式 Node listener（`dist/src/index.js`）；stdout 显示“MyLuLu 已启动（DSH 正式模式）”“飞书长连接已就绪”，`service.stderr.log` 为空。恢复：先 `npm run service:status`，必要时 `npm run service:uninstall` 后 `npm run build && npm run service:install`；禁止第二个监听器或 `npm start`。
+
+### 仍待真实飞书与 macOS 验收
+
+1. 飞书私聊：“列出 Desktop 下的目录，只读，不修改文件。”确认实际列出 Desktop 目录且无改动（注意 TCC 授权）。
+2. 飞书私聊：在 Desktop 临时目录创建文件并读取；再次发送复杂检查/日志/测试任务，确认自动或显式选择 DSH Computer Session。
+3. “继续刚才的任务，检查日志并运行测试。”确认绑定原 Ticket、同 DSH Session 续跑并返回真实测试结果。
+4. “停掉刚才的任务。”确认只停止目标 Ticket、进程组回收，Outbox 只通知一次结果。
+5. “把最终结果发给我。”确认返回真实结果，不重跑 Computer Session。
+6. 记录 Computer ops、Computer DSH、Ticket follow-up、Outbox 通知与 macOS TCC 结果；未取得真实飞书回执前均标记“待真机验收”。
+7. 尚未验证：macOS 完全磁盘访问权限对 Desktop/Documents/Downloads 的实际授权、真实飞书断线/重试与 `channel-gone`、真实飞书卡片失败回退、退出重新登录后的 launchd 自启。
+
+### 文档与工作区
+
+- 本轮修改/新增：`src/workers/dsh-computer.ts`、`src/workers/computer-mode.ts`、`test/fixtures/fake-dsh-computer.ts`、`test/dsh-computer.test.ts`，以及 `src/workers/types.ts`/`store.ts`/`dispatcher.ts`/`computer.ts`、`src/tickets/types.ts`/`views.ts`、`src/tools/runtime.ts`、`src/runtime/operations.ts`/`bot.ts`/`worker-format.ts`、`src/index.ts`、`dsh-plugins/mylulu-tools/lib/index.js`；更新 `README.md`、`docs/architecture.md`、`docs/handoff.md`。
+- 保留全部原有未提交修改与 `docs/execution-plan-ticket-computer.md`、`docs/review-c1-c5.md`；未清理、回退、自动提交或推送；未修改 Orca，未复制 dsh-superagent 源码，未启动第二个飞书监听。
 
 ## 上一轮交接与运行注意事项
 
@@ -75,7 +213,7 @@
 
 **第二轮工作区检查**：保留既有全部未提交修改和未跟踪文件，不清理、不回退、不自动提交/推送。新增未跟踪测试 `test/p0-context-integrity.test.ts`、`test/p1-clarification-snapshot.test.ts`、`test/p2-project-add-fields.test.ts`；修改 `src/tools/runtime.ts`、`src/tools/intent-reviewer.ts`、`src/runtime/candidate-selection.ts`、`src/runtime/conversation-context.ts`、`src/runtime/bot.ts`、`src/projects/registry.ts`、`dsh-plugins/mylulu-tools/lib/index.js`、`README.md`、`docs/architecture.md`、`docs/backlog.md`、`docs/implementation-plan.md`、`docs/handoff.md`。未开发 E12–E15，未修改 Orca 或既有 `desktop`/`acp`/`headless`/`dsh-tui`/`mylulu-*` profiles；完整清单以 `git status --short --branch` 为准。
 
-**第二轮服务部署状态（2026-12-28）**：部署前检查正式 Bot Home：`tasks.json`、`schedules.json` 均不存在（无在途任务/计划）。随后执行 `export ORCA_BACKGROUND_LAUNCH=1 && npm run build && npm run service:install` 完成单实例重载。当前 `com.jokersdh.mylulu` 状态 `running`，PID **86614**，`~/.mylulu/mylulu.lock` 记录的 PID 为 86614；精确匹配只有一个正式 Node listener（`dist/src/index.js`），stdout 显示“MyLuLu 已启动（DSH 正式模式）”“飞书长连接已就绪”，`service.stderr.log` 为空。恢复方式：保留当前构建/配置，先 `npm run service:uninstall`，再执行 `npm run build && npm run service:install`；不要同时启动第二个飞书监听器或 `npm start`。
+**第二轮服务部署状态（2026-12-28，历史）**：部署前检查正式 Bot Home：`tasks.json`、`schedules.json` 均不存在（无在途任务/计划）。随后执行 `export ORCA_BACKGROUND_LAUNCH=1 && npm run build && npm run service:install` 完成单实例重载。当时 `com.jokersdh.mylulu` 状态 `running`，PID **86614**（后续 C1–C5 已重载为 PID **48263**，当前状态见顶部）；`~/.mylulu/mylulu.lock` 当时记录的 PID 为 86614；精确匹配只有一个正式 Node listener（`dist/src/index.js`），stdout 显示“MyLuLu 已启动（DSH 正式模式）”“飞书长连接已就绪”，`service.stderr.log` 为空。恢复方式：保留当前构建/配置，先 `npm run service:uninstall`，再执行 `npm run build && npm run service:install`；不要同时启动第二个飞书监听器或 `npm start`。
 
 **第二轮待本人真机验收步骤**：1）私聊用自然语言完成“登记临时仓库为 demo，别名演示项目，默认 DSH”→“分析演示项目”→“再用 Codex 补测试”→“现在有几个任务在运行”→“停掉第二个，保留第一个”→“第一个任务现在怎么样”；2）执行“把已完成工作整理成日报”，确认不启动 Worker；创建/查询/取消“每天早上九点检查项目”提醒；3）发送“我们开个新对话”后再发“继续处理刚才那个项目”，确认要求澄清且不启动任务；4）测试“第二个/最后一个/补测试那个”和查询候选被误用于停止/删除时保持澄清；5）用真实附件和群聊 @ 复验 N1–N5 场景；未获得真实飞书回执前均标记“待真机验收”。
 

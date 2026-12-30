@@ -57,6 +57,10 @@ function truncate(text: string, limit: number): string {
 
 function cardHeaderTemplate(task: WorkerTask): string {
   switch (task.status) {
+    case 'queued':
+    case 'waiting':
+    case 'blocked':
+      return 'orange'
     case 'completed':
       return 'green'
     case 'failed':
@@ -120,7 +124,13 @@ export function buildTaskCard(task: WorkerTask): TaskCard {
       },
     },
   ]
-  if (task.status === 'starting' || task.status === 'running') {
+  if (
+    task.status === 'queued' ||
+    task.status === 'starting' ||
+    task.status === 'running' ||
+    task.status === 'waiting' ||
+    task.status === 'blocked'
+  ) {
     actions.push({
       tag: 'button',
       type: 'danger',

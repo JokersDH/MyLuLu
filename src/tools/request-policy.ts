@@ -32,7 +32,7 @@ const NEGATION =
 
 const ACTION_VERBS: Record<SideEffectAction, string> = {
   worker_start:
-    '启动|执行|开始|运行|开工|动手|派发|创建任务|做任务|修改|改|变更|编辑|提交|写|添加|补|实现|修复|检查|测试|分析|审查|重构|优化|生成|更新|开发|处理|删除|移动|合并|推送|start|execute|launch|run',
+    '启动|执行|开始|运行|开工|动手|派发|创建任务|做任务|修改|改|变更|编辑|提交|写|添加|补|实现|修复|检查|测试|分析|审查|重构|优化|生成|更新|开发|处理|删除|移动|合并|推送|列出|读取|打开|start|execute|launch|run',
   worker_stop: '停止|停掉|停下|停|终止|取消|杀掉|stop|cancel|kill',
   schedule_create: '设置|创建|安排|计划|提醒|定时|添加|设|schedule|create|remind|set up',
   schedule_delete: '删除|删掉|取消|清除|撤销|移除|remove|delete|cancel',
@@ -46,7 +46,7 @@ const ACTION_VERBS: Record<SideEffectAction, string> = {
 
 const POSITIVE_PATTERNS: Record<SideEffectAction, RegExp> = {
   worker_start:
-    /(启动|执行|开始|运行|开工|动手|派发|补|添加|增加|实现|修复|修改|写|创建|更新|重构|优化|整理|生成|开发|提交|合并|部署|排查|调查|处理|做|跑|检查|审查|分析|测试|评审|看看|看|review|fix|implement|add|write|test|check|analyze|run|start|create|update|deploy|refactor|build)/i,
+    /(启动|执行|开始|运行|开工|动手|派发|补|添加|增加|实现|修复|修改|写|创建|更新|重构|优化|整理|生成|开发|提交|合并|部署|排查|调查|处理|做|跑|检查|审查|分析|测试|评审|看看|看|列出|读取|打开|review|fix|implement|add|write|test|check|analyze|run|start|create|update|deploy|refactor|build)/i,
   worker_stop: /(停止|停掉|停下|停|终止|取消|杀掉|stop|cancel|kill)/i,
   schedule_create:
     /(提醒|计划|定时|每天|每日|每周|安排|预约|schedule|remind|daily|every day|set up)/i,

@@ -59,7 +59,7 @@ export class CodexWorkerBackend implements WorkerBackend {
     const args = [
       'exec',
       '--cd',
-      spec.worktreePath,
+      spec.workDirectory || spec.worktreePath || spec.projectPath || '.',
       '--sandbox',
       'workspace-write',
       '--ephemeral',
@@ -75,7 +75,7 @@ export class CodexWorkerBackend implements WorkerBackend {
       workerProcess = new WorkerProcess({
         command: this.command,
         args,
-        cwd: spec.worktreePath,
+        cwd: spec.workDirectory || spec.worktreePath || spec.projectPath || '.',
         env: sanitizedWorkerEnv(this.baseEnv),
         stdio: ['pipe', 'ignore', 'ignore'],
       })

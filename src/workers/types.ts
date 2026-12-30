@@ -1,6 +1,19 @@
+import type {
+  Assignment,
+  Mandate,
+  Ticket,
+  TicketAccessMode,
+  TicketFollowUp,
+  TicketSubscription,
+  WorkerReport,
+} from '../tickets/types.js'
+
 export const WORKER_TASK_STATUSES = [
+  'queued',
   'starting',
   'running',
+  'waiting',
+  'blocked',
   'completed',
   'failed',
   'stopped',
@@ -9,7 +22,27 @@ export const WORKER_TASK_STATUSES = [
 
 export type WorkerTaskStatus = (typeof WORKER_TASK_STATUSES)[number]
 export type WorkerStatus = WorkerTaskStatus
-export type WorkerBackendName = 'codex' | 'dsh'
+export type WorkerBackendName = 'codex' | 'dsh' | 'computer' | 'computer-dsh'
+export type ComputerExecutionMode = 'ops' | 'dsh'
+export type ComputerModeSelection = ComputerExecutionMode | 'auto'
+
+export type ComputerOperation =
+  | { op: 'list'; path?: string; recursive?: boolean; maxEntries?: number }
+  | { op: 'read'; path: string; maxBytes?: number }
+  | {
+      op: 'write'
+      path: string
+      content: string
+      append?: boolean
+      createDirectories?: boolean
+    }
+  | {
+      op: 'command'
+      command: string
+      args?: string[]
+      cwd?: string
+      timeoutMs?: number
+    }
 
 export interface WorkerTask {
   id: string
@@ -18,6 +51,7 @@ export interface WorkerTask {
   worktreePath: string
   instruction: string
   backend: WorkerBackendName
+  computerMode?: ComputerExecutionMode
   workerSessionId?: string
   baseCommit?: string
   status: WorkerStatus
@@ -32,27 +66,69 @@ export interface WorkerTask {
   chatType?: 'group'
   threadId?: string
   sourceMessageId?: string
+  /** Canonical Ticket fields, optional for compatibility with old records. */
+  ticketId?: string
+  source?: string
+  accessMode?: TicketAccessMode
+  workDirectory?: string
+  updatedAt?: string
+  assignmentId?: string
+  assignments?: Assignment[]
+  mandate?: Mandate
+  lastReport?: WorkerReport
+  reports?: WorkerReport[]
+  subscription?: TicketSubscription
+  followUps?: TicketFollowUp[]
+  changedPaths?: string[]
+  stopReason?: string
+  operations?: ComputerOperation[]
+  /** Instruction for the current Assignment when it intentionally differs. */
+  executionInstruction?: string
 }
 
 export interface WorkerSpec {
   taskId: string
   chatId: string
   projectPath: string
+  /** Compatibility alias. Workspace uses the worktree, Computer uses the cwd. */
   worktreePath: string
+  workDirectory: string
+  accessMode: TicketAccessMode
   instruction: string
   backend: WorkerBackendName
+  computerMode?: ComputerExecutionMode
+  threadId?: string
+  sourceMessageId?: string
+  operations?: ComputerOperation[]
+  timeoutMs?: number
+  workerSessionId?: string
+  onSessionId?: (sessionId: string) => void | Promise<void>
 }
 
 export interface WorkerResult {
   result: string
   workerSessionId?: string
   baseCommit?: string
+  workDirectory?: string
+  changedPaths?: string[]
+  commands?: Array<{
+    command: string
+    args: string[]
+    exitCode: number | null
+    timedOut?: boolean
+    stdout?: string
+  }>
+  report?: Partial<WorkerReport>
 }
 
 export interface WorkerHandle {
   pid?: number
   wait(): Promise<WorkerResult>
   stop(): Promise<void> | void
+  /** Executors that support interactive follow-up may implement this. */
+  sendFollowUp?(text: string): Promise<void> | void
+  /** True once the current executor handle can no longer accept follow-ups. */
+  isDone?(): boolean
 }
 
 export interface WorkerBackend {
@@ -61,13 +137,39 @@ export interface WorkerBackend {
 }
 
 export interface WorkerRequest {
+  /** Kept required for compatibility; Computer callers pass the target or ''. */
   projectPath: string
   instruction: string
   chatId: string
   backend?: WorkerBackendName
+  computerMode?: ComputerModeSelection
+  operations?: ComputerOperation[]
+  workerSessionId?: string
   chatType?: 'group'
   threadId?: string
   sourceMessageId?: string
+  accessMode?: TicketAccessMode
+  workDirectory?: string
+  requestedBy?: string
+  userConstraints?: string[]
+  ticketId?: string
+  timeoutMs?: number
+}
+
+export interface FollowUpRequest {
+  text: string
+  chatId: string
+  threadId?: string
+  messageId?: string
+}
+
+export interface FollowUpOutcome {
+  ok: boolean
+  handled: boolean
+  delivered?: 'executor' | 'queued'
+  ticket?: WorkerTask
+  error?: string
+  ended?: boolean
 }
 
 export interface WorkerManager {
@@ -81,6 +183,29 @@ export interface WorkerManager {
     threadId?: string,
   ): Promise<WorkerTask | undefined>
   readonly startNotificationManaged?: boolean
+  getTicket?(id: string, chatId?: string, threadId?: string): Promise<Ticket | undefined>
+  listTickets?(chatId?: string, threadId?: string): Promise<Ticket[]>
+  retryTicket?(
+    id: string,
+    options?: {
+      chatId?: string
+      threadId?: string
+      backend?: WorkerBackendName
+      computerMode?: ComputerModeSelection
+      operations?: ComputerOperation[]
+      instruction?: string
+      sourceMessageId?: string
+    },
+  ): Promise<WorkerTask | undefined>
+  followUp?(
+    id: string,
+    input: FollowUpRequest,
+  ): Promise<FollowUpOutcome>
+  recordReport?(
+    id: string,
+    report: WorkerReport,
+    options?: { status?: WorkerStatus; chatId?: string; threadId?: string },
+  ): Promise<WorkerTask | undefined>
 }
 
 export interface TaskNotifier {
@@ -95,6 +220,9 @@ export type WorkerErrorKind =
   | 'worktree'
   | 'task-file'
   | 'lifecycle'
+  | 'computer'
+  | 'access'
+  | 'conflict'
 
 export class WorkerError extends Error {
   readonly kind: WorkerErrorKind

@@ -52,6 +52,7 @@ import {
   TaskFileError,
   type WorkerBackendName,
 } from '../workers/store.js'
+import { TicketSubscriptionRouter } from '../tickets/router.js'
 import { parseScheduleCommand } from '../schedules/commands.js'
 import { formatScheduleSummary } from '../schedules/scheduler.js'
 import { ScheduleFileError } from '../schedules/store.js'
@@ -123,6 +124,7 @@ export interface DshRuntimeDeps {
   operations?: BusinessOperations
   actionGuard?: ActionGuard
   actionLedger?: ToolActionLedger
+  ticketRouter?: TicketSubscriptionRouter
 }
 
 type WorkerCommand =
@@ -148,7 +150,12 @@ function parseWorkerCommand(text: string): WorkerCommand | undefined {
     const backendPrefix = /^--backend=(\S+)(?:\s+|$)/.exec(body)
     if (backendPrefix) {
       const value = backendPrefix[1]
-      if (value === 'codex' || value === 'dsh') {
+      if (
+        value === 'codex' ||
+        value === 'dsh' ||
+        value === 'computer' ||
+        value === 'computer-dsh'
+      ) {
         backend = value
         body = body.slice(backendPrefix[0].length).trim()
       } else {
@@ -627,6 +634,25 @@ async function handleDshMessage(
     return
   }
 
+  if (deps.ticketRouter) {
+    try {
+      const routed = await deps.ticketRouter.route({
+        scope,
+        text: withAttachmentContext(message.text, message.attachments),
+        ...(message.messageId ? { messageId: message.messageId } : {}),
+        ...(message.senderId ? { senderId: message.senderId } : {}),
+      })
+      if (routed.handled) {
+        if (routed.reply) await sendText(chatId, routed.reply)
+        return
+      }
+    } catch (error) {
+      deps.logger?.warn(`任务后续消息路由失败：${safeErrorLabel(error)}`)
+      // Fall back to the ordinary Coordinator path; follow-up routing failure
+      // must not drop a user message.
+    }
+  }
+
   await runDshTurn(
     scope,
     withAttachmentContext(message.text, message.attachments),
@@ -807,7 +833,21 @@ export function createDshHandler(
       actionGuard: deps.actionGuard,
       ...(deps.logger ? { logger: deps.logger } : {}),
     })
-  const runtimeDeps: DshRuntimeDeps = deps.operations ? deps : { ...deps, operations }
+  const ticketRouter =
+    deps.ticketRouter ??
+    (deps.workers && deps.conversationContext
+      ? new TicketSubscriptionRouter({
+          workers: deps.workers,
+          context: deps.conversationContext,
+        })
+      : undefined)
+  const runtimeDeps: DshRuntimeDeps = deps.operations
+    ? { ...deps, ...(ticketRouter ? { ticketRouter } : {}) }
+    : {
+        ...deps,
+        operations,
+        ...(ticketRouter ? { ticketRouter } : {}),
+      }
   return (message, sendText) =>
     queue.enqueue(conversationKey(scopeFromIncoming(message)), () =>
       handleDshMessage(message, sendText, runtimeDeps, pendingAttachments),

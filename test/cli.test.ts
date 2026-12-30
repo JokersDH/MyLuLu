@@ -140,6 +140,13 @@ test('prepareDshHandler wires schedule commands through attachTransport and shut
       sent.push([chatId, text])
     }
     try {
+      assert.equal(
+        await readFile(
+          path.join(root, 'dsh-home', '..', 'mylulu-reviewer', 'profiles', 'mylulu-reviewer', 'package.json'),
+          'utf8',
+        ),
+        await readFile(path.join(dshHome, 'profiles', 'mylulu-bot', 'package.json'), 'utf8'),
+      )
       await handler.attachTransport?.({
         sendText,
         sendTargetText: async (target, text) => {

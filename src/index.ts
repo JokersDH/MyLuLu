@@ -1,5 +1,5 @@
 import { constants } from 'node:fs'
-import { access, mkdir, readFile, writeFile } from 'node:fs/promises'
+import { access, copyFile, mkdir, readFile, stat, writeFile } from 'node:fs/promises'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 
@@ -20,11 +20,13 @@ import {
 import {
   MissingConfigError,
   feishuCredentialFile,
+  loadComputerSettings,
   loadDshSettings,
   loadFeishuCredentials,
   parseMode,
   resolveBotHome,
   type BotMode,
+  type ComputerSettings,
   type DshSettings,
   type FeishuCredentials,
 } from './config.js'
@@ -43,6 +45,12 @@ import { BusinessOperations } from './runtime/operations.js'
 import { createSessionStore } from './runtime/session.js'
 import { FeishuTaskNotifier } from './runtime/task-notifier.js'
 import {
+  Outbox,
+  createOutboxTaskNotifier,
+  createOutboxTransport,
+  scheduleReceiptKey,
+} from './runtime/outbox.js'
+import {
   TaskCardActions,
   type TaskReplyTarget,
   type TaskTransport,
@@ -56,16 +64,20 @@ import { ActionGuard } from './tools/action-guard.js'
 import { createDshIntentReviewer } from './tools/intent-reviewer.js'
 import { CoordinatorToolRuntime } from './tools/runtime.js'
 import { CodexWorkerBackend } from './workers/codex.js'
+import { ComputerBackend } from './workers/computer.js'
+import { DshComputerBackend } from './workers/dsh-computer.js'
 import { WorkerDispatcher } from './workers/dispatcher.js'
 import { DshWorkerBackend } from './workers/dsh.js'
 import { TaskStore } from './workers/store.js'
 
 export type AsyncIncomingHandler = IncomingHandler & {
   shutdown?: () => Promise<void>
-  attachTransport?: (transport: TaskTransport) => Promise<void> | void
+  attachTransport?: (transport: TaskTransport, outbox?: Outbox) => Promise<void> | void
   handleCardAction?: (data: unknown) => Promise<unknown> | unknown
   attachmentRoot?: string
   attachmentMaxBytes?: number
+  /** When set, runChannel creates one durable Outbox for replies/tasks/schedules. */
+  outboxFilePath?: string
 }
 
 export type ChannelFactory = (
@@ -93,9 +105,38 @@ async function assertProfileReady(settings: DshSettings): Promise<void> {
   }
 }
 
+async function ensureDerivedProfile(
+  sourceHome: string,
+  sourceProfile: string,
+  targetHome: string,
+  targetProfile: string,
+): Promise<void> {
+  const sourceDirectory = path.join(sourceHome, 'profiles', sourceProfile)
+  const targetDirectory = path.join(targetHome, 'profiles', targetProfile)
+  await mkdir(targetDirectory, { recursive: true, mode: 0o700 })
+  for (const name of ['package.json', 'cordis.patch.yml', 'cordis.yml', 'pnpm-workspace.yaml']) {
+    const source = path.join(sourceDirectory, name)
+    const target = path.join(targetDirectory, name)
+    try {
+      await stat(source)
+    } catch {
+      continue
+    }
+    try {
+      await stat(target)
+      continue
+    } catch {
+      // Create the derived profile only when its file is missing. This keeps
+      // local edits to the dedicated reviewer profile intact.
+    }
+    await copyFile(source, target)
+  }
+}
+
 export async function prepareDshHandler(
   settings: DshSettings,
   logger?: ChannelLogger,
+  computerSettings: ComputerSettings = loadComputerSettings(process.env),
 ): Promise<AsyncIncomingHandler> {
   await assertProfileReady(settings)
   await mkdir(settings.workingDirectory, { recursive: true, mode: 0o700 })
@@ -115,11 +156,26 @@ export async function prepareDshHandler(
     profile: settings.workerDshProfile,
     command: settings.command,
   })
+  const computerBackend = new ComputerBackend({
+    workingRoot: computerSettings.workingRoot,
+    commandTimeoutMs: computerSettings.commandTimeoutMs,
+    dshHome: computerSettings.dshHome,
+    profile: computerSettings.profile,
+  })
+  const dshComputerBackend = new DshComputerBackend({
+    dshHome: computerSettings.dshHome,
+    profile: computerSettings.profile,
+    command: settings.command,
+    workingRoot: computerSettings.workingRoot,
+    reportGuidance: true,
+  })
   const workers = new WorkerDispatcher({
     taskStore: new TaskStore(path.join(settings.workingDirectory, 'tasks.json')),
     worktreeRoot: settings.workerWorktreeRoot,
-    backends: [codexBackend, dshBackend],
+    backends: [codexBackend, dshBackend, computerBackend, dshComputerBackend],
     timeoutMs: settings.workerTimeoutMs,
+    computerWorkingRoot: computerSettings.workingRoot,
+    computerAccessMode: computerSettings.accessMode,
     onComplete: async (task) => {
       logger?.info(`Worker 任务完成：${task.id} ${task.backend} ${task.status}`)
     },
@@ -175,11 +231,18 @@ export async function prepareDshHandler(
     timeoutMs: settings.timeoutMs,
     commandArgs: ['--patch', toolsOverlayPath],
   })
+  const reviewerDshHome = path.join(path.dirname(settings.dshHome), 'mylulu-reviewer')
+  await ensureDerivedProfile(
+    settings.dshHome,
+    settings.profile,
+    reviewerDshHome,
+    'mylulu-reviewer',
+  )
   const reviewAsk = createDshAsk({
-    dshHome: settings.dshHome,
+    dshHome: reviewerDshHome,
     workingDirectory: settings.workingDirectory,
     command: settings.command,
-    profile: settings.profile,
+    profile: 'mylulu-reviewer',
     timeoutMs: settings.timeoutMs,
     commandArgs: [
       '--patch',
@@ -221,6 +284,8 @@ export async function prepareDshHandler(
     sessions,
     ledger: actionLedger,
     actionGuard,
+    computerWorkingRoot: computerSettings.workingRoot,
+    computerAccessMode: computerSettings.accessMode,
     ...(logger ? { logger } : {}),
   })
   baseDeps.operations = operations
@@ -238,6 +303,8 @@ export async function prepareDshHandler(
     actionGuard,
     operations,
     intentReviewer,
+    computerWorkingRoot: computerSettings.workingRoot,
+    computerAccessMode: computerSettings.accessMode,
     ...(logger ? { logger } : {}),
   })
   await toolRuntime.start()
@@ -256,12 +323,26 @@ export async function prepareDshHandler(
       await scheduler.waitForIdle()
       await toolRuntime.close()
     },
-    attachTransport: async (transport: TaskTransport) => {
-      workers.setNotifier(new FeishuTaskNotifier(transport))
+    attachTransport: async (transport: TaskTransport, outbox?: Outbox) => {
+      workers.setNotifier(
+        outbox
+          ? createOutboxTaskNotifier(outbox)
+          : new FeishuTaskNotifier(transport),
+      )
       cardActions = new TaskCardActions(workers, transport, logger)
       attachments.startCleanup()
       const sendTargetText = transport.sendTargetText
-      await scheduler.start((chatId, text, target) => {
+      await scheduler.start((chatId, text, target, context) => {
+        if (outbox) {
+          const replyTarget: TaskReplyTarget = { chatId, ...(target ?? {}) }
+          const key =
+            context?.scheduleId && context.trigger
+              ? scheduleReceiptKey(context.scheduleId, context.trigger)
+              : undefined
+          return outbox
+            .replyText(replyTarget, text, key ? { key } : {})
+            .then(() => undefined)
+        }
         if (sendTargetText) {
           return sendTargetText({ chatId, ...(target ?? {}) }, text)
         }
@@ -274,6 +355,7 @@ export async function prepareDshHandler(
     },
     attachmentRoot: inboxRoot,
     attachmentMaxBytes: DEFAULT_MAX_ATTACHMENT_BYTES,
+    outboxFilePath: path.join(settings.workingDirectory, 'outbox.json'),
   })
 }
 
@@ -294,7 +376,33 @@ export async function runChannel(
     void task.then(remove, remove)
   }
 
-  const channel = channelFactory(credentials, handler, {
+  const outboxRef: { current?: Outbox } = {}
+  const handlerForChannel: IncomingHandler = async (message, fallbackSend) => {
+    let sequence = 0
+    const sendText: SendText = async (chatId, text) => {
+      const outbox = outboxRef.current
+      if (!outbox) {
+        await fallbackSend(chatId, text)
+        return
+      }
+      sequence += 1
+      const target: TaskReplyTarget = {
+        chatId,
+        ...(message.chatType === 'group' ? { chatType: 'group' as const } : {}),
+        ...(message.threadId ? { threadId: message.threadId } : {}),
+        ...(message.messageId ? { sourceMessageId: message.messageId } : {}),
+      }
+      // A stable key per source message and reply sequence makes an ordinary
+      // reply idempotent across retries/restarts and keeps it separate from
+      // task notifications.
+      await outbox.replyText(target, text, {
+        key: `reply:${message.messageId}:${sequence}`,
+      })
+    }
+    await handler(message, sendText)
+  }
+
+  const channel = channelFactory(credentials, handlerForChannel, {
     logger,
     onTask: trackTask,
     onCardAction: (data: unknown) => handler.handleCardAction?.(data) ?? {},
@@ -317,6 +425,7 @@ export async function runChannel(
 
   signals.on('SIGINT', requestStop)
   signals.on('SIGTERM', requestStop)
+  let outbox: Outbox | undefined
   try {
     await channel.start()
     const sendTargetText = async (
@@ -354,7 +463,16 @@ export async function runChannel(
         throw new Error('当前通道不支持任务卡片')
       }
     }
-    await handler.attachTransport?.(transport)
+    if (handler.outboxFilePath) {
+      outbox = new Outbox({
+        filePath: handler.outboxFilePath,
+        transport: createOutboxTransport(transport),
+      })
+      await outbox.initialize()
+      await outbox.start()
+      outboxRef.current = outbox
+    }
+    await handler.attachTransport?.(transport, outbox)
     logger.info(`MyLuLu 已启动（${mode === 'echo' ? '回声模式' : 'DSH 正式模式'}）`)
     await stopped
     while (inFlight.size > 0) {
@@ -365,8 +483,10 @@ export async function runChannel(
     } catch {
       logger.warn('停止 Worker 任务失败')
     }
+    outbox?.stop()
     logger.info('MyLuLu 已停止')
   } finally {
+    outbox?.stop()
     signals.removeListener('SIGINT', requestStop)
     signals.removeListener('SIGTERM', requestStop)
     channel.close()

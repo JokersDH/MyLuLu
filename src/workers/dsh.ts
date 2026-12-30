@@ -54,15 +54,16 @@ export class DshWorkerBackend implements WorkerBackend {
       '--profile',
       this.profile,
       '--json',
-      '-',
     ]
+    if (spec.workerSessionId) args.push('--session-id', spec.workerSessionId)
+    args.push('-')
 
     let workerProcess: WorkerProcess
     try {
       workerProcess = new WorkerProcess({
         command: this.command,
         args,
-        cwd: spec.worktreePath,
+        cwd: spec.workDirectory || spec.worktreePath || spec.projectPath || '.',
         env,
         stdio: ['pipe', 'pipe', 'ignore'],
       })

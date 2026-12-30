@@ -444,6 +444,11 @@ export class Scheduler implements ScheduleManager {
         ...(record.chatType === 'group' ? { chatType: 'group' as const } : {}),
         ...(record.threadId ? { threadId: record.threadId } : {}),
         ...(record.sourceMessageId ? { sourceMessageId: record.sourceMessageId } : {}),
+      }, {
+        scheduleId: record.id,
+        ...(record.lastTriggerKey ?? record.lastScheduledFor
+          ? { trigger: record.lastTriggerKey ?? record.lastScheduledFor }
+          : {}),
       })
     } catch (error) {
       this.logger?.warn(`发送定时任务结果失败：${errorName(error)}`)

@@ -33,7 +33,14 @@ export function createScheduleExecutor(deps: DshRuntimeDeps): ScheduleExecutor {
     }
     if (schedule.backend === 'dsh') {
       const scope = scopeFromSchedule(schedule)
-      const deliver = (chatId: string, text: string) => sendText(chatId, text, target)
+      const context = {
+        scheduleId: schedule.id,
+        ...(schedule.lastTriggerKey ?? schedule.lastScheduledFor
+          ? { trigger: schedule.lastTriggerKey ?? schedule.lastScheduledFor }
+          : {}),
+      }
+      const deliver = (chatId: string, text: string) =>
+        sendText(chatId, text, target, context)
       const outcome = await queue.enqueue(
         conversationKey(scope),
         () =>
@@ -64,6 +71,12 @@ export function createScheduleExecutor(deps: DshRuntimeDeps): ScheduleExecutor {
       schedule.chatId,
       `定时计划 ${schedule.id} 已触发 Worker 任务 ${task.id}（${task.backend}）。完成后会通知结果。`,
       target,
+      {
+        scheduleId: schedule.id,
+        ...(schedule.lastTriggerKey ?? schedule.lastScheduledFor
+          ? { trigger: schedule.lastTriggerKey ?? schedule.lastScheduledFor }
+          : {}),
+      },
     )
 
     const final = deps.workers.waitForCompletion

@@ -78,6 +78,7 @@ export function createDshIntentReviewer(
       'context.pendingAction 是上一轮尚未完成的候选选择，context.selection 是运行时按用户实际看到的固定顺序解析出的本轮选择。若 pendingAction.action 与本次 action 不一致，只有用户本轮原话明确说出当前动作（例如明确说“停掉第二个”而不是只说“第二个”）时才可视为切换到该动作；否则必须 allow=false 并要求澄清，绝不能把查看列表的选择当成停止、删除或登记授权。',
       '如果存在多个可能目标，而用户原话没有明确选中某一项（序号、名称、描述或明确指代上一轮对象），不要依据 lastTaskId 或模型猜测的 taskId 放行，应 allow=false 并澄清。',
       '当 target.resolved === false（目标尚未确定）时，只判断用户本轮是否确实要求执行该动作；如果只是询问、否定、解释或讨论，必须 allow=false；如果确实要求执行，可 allow=true，由运行时继续列出候选并追问。',
+      'Computer 模式（target.accessMode="computer"）只在用户明确要求查看或操作该目录时放行；target.workDirectory 必须与用户原话中的目录、~/ 路径或明确指代一致。相关线程或历史里提到的目录只作上下文，不构成执行授权。若 target.operations 包含 command，用户原话必须明确要求运行该本地命令；模型自行“检查”不能推导为运行任意 shell；列出目录/读取文件等只读操作也不得扩大为写入或删除。',
       '如果无法确定，请 allow=false 并在 clarify 中给出一句简短中文澄清；不要输出命令。',
       '只输出一个 JSON 对象，不要 markdown、不要额外文字：',
       '{"allow": boolean, "reason": "简短原因", "clarify": "需要时给用户的一句简短问题"}',

@@ -19,6 +19,13 @@ import type {
   WorkerManager,
   WorkerTask,
 } from '../workers/types.js'
+import type { ComputerOperation } from '../workers/types.js'
+import type { ComputerModeSelection } from '../workers/types.js'
+import { isComputerBackendName } from '../workers/computer-mode.js'
+import {
+  normalizeComputerOperations,
+  resolveComputerWorkDirectory,
+} from '../workers/computer.js'
 import type {
   ConversationContextStore,
   ConversationReferences,
@@ -41,6 +48,10 @@ export interface StartWorkerInput {
   attachments?: StoredAttachment[]
   /** For natural-language turns this retains user constraints such as "不要提交". */
   appendUserText?: boolean
+  accessMode?: 'workspace' | 'computer'
+  workDirectory?: string
+  operations?: ComputerOperation[]
+  computerMode?: ComputerModeSelection
 }
 
 export type StartWorkerOutcome =
@@ -73,6 +84,8 @@ export interface BusinessOperationsOptions {
   ledger?: ToolActionLedger | undefined
   actionGuard?: ActionGuard | undefined
   logger?: { warn(line: string): void; error(line: string): void } | undefined
+  computerWorkingRoot?: string
+  computerAccessMode?: 'enabled' | 'disabled'
 }
 
 function expandHome(value: string): string {
@@ -99,10 +112,15 @@ function workerResult(task: WorkerTask, replayed = false): ToolActionResult {
     ...(replayed ? { replayed: true } : {}),
     taskId: task.id,
     id: task.id,
+    ticketId: task.ticketId ?? task.id,
     status: task.status,
     backend: task.backend,
+    accessMode:
+      task.accessMode ?? (isComputerBackendName(task.backend) ? 'computer' : 'workspace'),
+    ...(task.computerMode ? { computerMode: task.computerMode } : {}),
     projectPath: task.projectPath,
     worktreePath: task.worktreePath,
+    workDirectory: task.workDirectory ?? task.worktreePath,
     ...(task.baseCommit ? { baseCommit: task.baseCommit } : {}),
   }
 }
@@ -228,10 +246,64 @@ export class BusinessOperations {
     const instruction = input.instruction.trim()
     if (!instruction) return { ok: false, error: '任务描述不能为空。' }
     const references = await this.references(input.actor)
-    const resolved = await this.resolveProject(input.projectInput, references.lastProject)
-    if (!resolved.ok) return resolved
-    const projectPath = resolved.projectPath
-    const backend: WorkerBackendName = input.backend ?? resolved.backend ?? 'codex'
+    const computerRequested =
+      input.accessMode === 'computer' ||
+      input.backend === 'computer' ||
+      input.backend === 'computer-dsh' ||
+      input.computerMode !== undefined ||
+      input.workDirectory !== undefined
+    if (computerRequested && this.options.computerAccessMode === 'disabled') {
+      return {
+        ok: false,
+        error: 'Computer 模式未启用。请先在运行环境中设置 COMPUTER_ACCESS_MODE=enabled。',
+      }
+    }
+    let projectPath: string
+    let displayName: string | undefined
+    let backend: WorkerBackendName
+    let computerWorkDirectory: string | undefined
+    let operations: ComputerOperation[] | undefined
+    if (computerRequested) {
+      const rawPath =
+        input.workDirectory ??
+        input.projectInput ??
+        references.lastProject
+      if (!rawPath?.trim()) {
+        return {
+          ok: false,
+          clarify: true,
+          error: '请明确告诉我要操作哪个电脑目录（绝对路径、~/ 路径或 Desktop 等目录名）。',
+        }
+      }
+      try {
+        computerWorkDirectory = await resolveComputerWorkDirectory(rawPath, {
+          workingRoot:
+            this.options.computerWorkingRoot ||
+            process.env.COMPUTER_WORKING_ROOT ||
+            process.env.HOME ||
+            os.homedir(),
+          homeDirectory: process.env.HOME || os.homedir(),
+        })
+      } catch (error) {
+        return {
+          ok: false,
+          error: error instanceof Error ? error.message : '无法访问指定的电脑目录。',
+        }
+      }
+      projectPath = computerWorkDirectory
+      backend = input.backend ?? 'computer'
+      operations =
+        input.operations !== undefined
+          ? normalizeComputerOperations(input.operations)
+          : undefined
+      if (!operations?.length) operations = undefined
+    } else {
+      const resolved = await this.resolveProject(input.projectInput, references.lastProject)
+      if (!resolved.ok) return resolved
+      projectPath = resolved.projectPath
+      displayName = resolved.displayName
+      backend = input.backend ?? resolved.backend ?? 'codex'
+    }
     const skillName = input.skillName?.trim()
     let skillDocument: SkillDocument | undefined
     if (skillName) {
@@ -250,6 +322,12 @@ export class BusinessOperations {
       'worker',
       projectPath,
       backend,
+      computerRequested ? 'computer' : 'workspace',
+      computerRequested
+        ? input.computerMode ??
+          (input.backend === 'computer-dsh' ? 'dsh' : 'auto')
+        : '',
+      computerRequested && operations ? JSON.stringify(operations) : '',
       skillName ?? '',
       normalizeInstructionTarget(instruction),
     ].join('|')
@@ -297,6 +375,18 @@ export class BusinessOperations {
         const task = await workers.start({
           chatId: input.actor.scope.chatId,
           projectPath,
+          ...(computerRequested
+              ? {
+                accessMode: 'computer' as const,
+                workDirectory: computerWorkDirectory ?? projectPath,
+                ...(input.computerMode
+                  ? { computerMode: input.computerMode }
+                  : input.backend === 'computer-dsh'
+                    ? { computerMode: 'dsh' as const }
+                    : {}),
+                ...(operations ? { operations } : {}),
+              }
+            : {}),
           instruction: finalInstruction,
           backend,
           ...(input.actor.scope.chatType === 'group' ? { chatType: 'group' as const } : {}),
@@ -308,7 +398,7 @@ export class BusinessOperations {
         try {
           await this.options.context?.update(conversationKey(input.actor.scope), {
             lastTaskId: task.id,
-            lastProject: resolved.displayName ?? projectPath,
+            lastProject: displayName ?? projectPath,
             ...(skillName ? { lastSkill: skillName } : {}),
           })
           await this.options.context?.clearPendingAction(conversationKey(input.actor.scope))
@@ -319,7 +409,9 @@ export class BusinessOperations {
           ...workerResult(task, false),
           ...(skillName ? { skill: skillName } : {}),
           task,
-          note: '任务已在隔离 worktree 中后台启动；启动通知和最终结果由 MyLuLu 自动发送，不要重复发送启动卡片。',
+          note: computerRequested
+            ? 'Computer 任务已在指定目录后台启动；启动通知和最终结果由 MyLuLu 自动发送，不要重复发送启动卡片。'
+            : '任务已在隔离 worktree 中后台启动；启动通知和最终结果由 MyLuLu 自动发送，不要重复发送启动卡片。',
         } as ToolActionResult
       },
     ).then((result) => {

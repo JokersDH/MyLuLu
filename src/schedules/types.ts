@@ -15,6 +15,7 @@ export type ScheduleSendText = (
   chatId: string,
   text: string,
   target?: ScheduleReplyTarget,
+  context?: { scheduleId?: string; trigger?: string },
 ) => Promise<void>
 
 export interface ScheduleRecord {

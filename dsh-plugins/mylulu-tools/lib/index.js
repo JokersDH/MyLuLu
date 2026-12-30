@@ -53,8 +53,9 @@ export function apply(ctx) {
     name: 'worker_start',
     description:
       'Start a background coding task in an isolated git worktree using a registered project or explicit local absolute path. ' +
+      'For Computer tasks, set accessMode="computer" (or backend="computer") and pass the user-specified workDirectory (absolute, ~/ or Desktop-style path). For simple list/read/write/single-command requests you may pass structured operations (never a shell command string; use {op:"command",command:"/path/to/executable",args:[...]} only for an explicit command). For multi-step, test-driven, conditional or autonomous work, omit operations so the runtime selects the DSH Computer Executor; optionally set computerMode="dsh" or "ops". ' +
       'Call only when the user explicitly asks to start/execute a task. Do not call for explanations, plans, teaching examples, or when the user says not to execute. ' +
-      'Never pass shell commands; pass the project name/alias or path and a natural-language instruction. Returns the real task id and status immediately.',
+      'For workspace tasks pass the project name/alias or path and a natural-language instruction. Returns the real task id and status immediately.',
     parameters: {
       type: 'object',
       additionalProperties: false,
@@ -65,8 +66,42 @@ export function apply(ctx) {
         },
         backend: {
           type: 'string',
-          enum: ['dsh', 'codex'],
-          description: 'Explicit backend. Omit to use the project default, then codex.',
+          enum: ['dsh', 'codex', 'computer', 'computer-dsh'],
+          description: 'Explicit backend. computer means direct user-directory operations; computer-dsh explicitly selects the autonomous DSH Computer Executor; omit to use workspace project default, then codex.',
+        },
+        accessMode: {
+          type: 'string',
+          enum: ['workspace', 'computer'],
+          description: 'workspace creates an isolated git worktree; computer works directly in the user-authorized workDirectory without git.',
+        },
+        workDirectory: {
+          type: 'string',
+          description: 'For computer mode: user-authorized working directory, absolute path, ~/ path or a directory name such as Desktop resolved under COMPUTER_WORKING_ROOT. Omit for workspace tasks.',
+        },
+        computerMode: {
+          type: 'string',
+          enum: ['auto', 'ops', 'dsh'],
+          description: 'Computer execution mode. ops is the low-risk structured fast path; dsh runs an autonomous multi-step DSH Session in workDirectory. Omit/auto chooses from task complexity (operations imply ops; complex natural-language work implies dsh).',
+        },
+        operations: {
+          type: 'array',
+          description: 'Optional structured Computer operations for simple computer-ops work only. Omit for DSH Computer multi-step/autonomous tasks. Never use shell syntax; for commands pass an executable and args with shell:false.',
+          items: {
+            type: 'object',
+            additionalProperties: true,
+            properties: {
+              op: { type: 'string', enum: ['list', 'read', 'write', 'command'] },
+              path: { type: 'string', description: 'Path relative to workDirectory (must not escape it).' },
+              content: { type: 'string', description: 'Text content for write.' },
+              append: { type: 'boolean' },
+              recursive: { type: 'boolean' },
+              command: { type: 'string', description: 'Executable name for command, e.g. node or ls. Shell interpreters are rejected.' },
+              args: { type: 'array', items: { type: 'string' } },
+              cwd: { type: 'string', description: 'Path relative to workDirectory.' },
+              timeoutMs: { type: 'number' },
+            },
+            required: ['op'],
+          },
         },
         instruction: {
           type: 'string',

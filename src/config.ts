@@ -163,3 +163,46 @@ export function loadDshSettings(
     workerDshProfile: 'mylulu-worker',
   }
 }
+
+export type ComputerAccessMode = 'enabled' | 'disabled'
+
+export interface ComputerSettings {
+  accessMode: ComputerAccessMode
+  workingRoot: string
+  dshHome: string
+  profile: string
+  commandTimeoutMs: number
+}
+
+/**
+ * Computer Executor has its own access mode, default working root and DSH
+ * profile. It never reuses or modifies the desktop/acp/headless profiles or
+ * the Coordinator's DSH_HOME.
+ */
+export function loadComputerSettings(
+  env: NodeJS.ProcessEnv = process.env,
+  homeDirectory: string = homedir(),
+): ComputerSettings {
+  const rawMode = env.COMPUTER_ACCESS_MODE?.trim().toLowerCase()
+  const accessMode: ComputerAccessMode =
+    rawMode === 'disabled' ||
+    rawMode === 'off' ||
+    rawMode === 'false' ||
+    rawMode === '0'
+      ? 'disabled'
+      : 'enabled'
+  const configuredTimeout = Number(env.COMPUTER_COMMAND_TIMEOUT_MS)
+  return {
+    accessMode,
+    workingRoot: expandHome(
+      env.COMPUTER_WORKING_ROOT?.trim() || homeDirectory,
+      homeDirectory,
+    ),
+    dshHome: path.join(homeDirectory, '.dsh', 'mylulu-computer'),
+    profile: 'mylulu-computer',
+    commandTimeoutMs:
+      Number.isFinite(configuredTimeout) && configuredTimeout > 0
+        ? Math.floor(configuredTimeout)
+        : 10 * 60_000,
+  }
+}
